@@ -359,7 +359,7 @@ const fmtTime = (ts) => { const d = new Date(ts); return `${p2(d.getHours())}:${
 const fmtDay = (ts) => { const d = new Date(ts); return `${d.getMonth() + 1}/${d.getDate()}(${'日月火水木金土'[d.getDay()]})`; };
 
 // ---------- 状態 ----------
-function newSeason(name, startRate = 1500) {
+function newSeason(name, startRate = 0) {
   return { id: uid(), name, startRate, matches: [] };
 }
 function defaultSeasonName() {
@@ -381,6 +381,8 @@ function normalize(d) {
   for (const s of d.seasons) {
     s.name = String(s.name || '無題');
     s.startSet = s.startSet === true;
+    // 以前の既定値 1500 のまま本人が変えていないシーズンは、正しい開始値の 0 に直す
+    if (!s.startSet && s.startRate === 1500) s.startRate = 0;
     s.matches = s.matches.filter((m) => m && typeof m === 'object').map((m) => {
       let id = String(m.id || uid());
       while (seen.has(id)) id = uid();
@@ -415,7 +417,7 @@ function save() {
   }
 }
 
-const VERSION = 'v10 (2026-12-19)';
+const VERSION = 'v11 (2026-12-19)';
 
 // よくあるデッキタイプの一覧([表示名, 読み])。読みは50音順の並べ替えと行見出しに使う。
 // デッキの追加・削除はこの配列を書き換えるだけでよい(読みが「~」で始まるものは末尾の「他」に入る)
@@ -529,11 +531,12 @@ function analyze(se) {
     const raw = [];
     for (let j = from; j <= i; j++) { e += ms[j].win ? gain : -loss; raw.push(e); }
     const err = ms[i].rate - e, k = i - from + 1;
-    for (let j = from; j <= i; j++) { disp[j] = round2(raw[j - from] + (err * (j - from + 1)) / k); est[j] = j !== i; }
+    // レートは0未満にならないので、推定値も0で止める
+    for (let j = from; j <= i; j++) { disp[j] = Math.max(0, round2(raw[j - from] + (err * (j - from + 1)) / k)); est[j] = j !== i; }
     base = ms[i].rate; from = i + 1;
   }
   const pending = ms.length - from;
-  for (let j = from, e = base; j < ms.length; j++) { e += ms[j].win ? gain : -loss; disp[j] = round2(e); est[j] = true; }
+  for (let j = from, e = base; j < ms.length; j++) { e = Math.max(0, e + (ms[j].win ? gain : -loss)); disp[j] = round2(e); est[j] = true; }
 
   let prev = se.startRate, peak = se.startRate, low = se.startRate, lastDelta = null;
   const rows = ms.map((m, i) => {
