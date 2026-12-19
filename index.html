@@ -457,7 +457,7 @@ function save() {
   }
 }
 
-const VERSION = 'v23 (2026-12-19)';
+const VERSION = 'v24 (2026-12-19)';
 // 相手のデッキを選ばずに記録した試合の表示名(「不明」と入力した場合も同じ扱いにする)
 const UNKNOWN = '不明';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
@@ -567,12 +567,6 @@ function deckIndex(extra, cell, prefix, skip = []) {
 
 let state = load();
 // 初回だけ、先頭グループを相手リストに入れておく(以後は利用者の編集を優先し、再追加しない)
-// 以前の版は定番35個を自動で登録していた。「登録 = 自分で選んだデッキ」に揃えるため、
-// その35個が1つも外されずに残っている場合に限り、一度だけ取り除く(自分で足したデッキは残る)
-if (state.presetDone && !state.presetCleared && INITIAL_OPP.every((n) => state.oppDecks.includes(n))) {
-  state.oppDecks = state.oppDecks.filter((n) => !INITIAL_OPP.includes(n));
-}
-state.presetCleared = true;
 // 自分で足したデッキ(一覧に無い名前)は、登録を外しても一覧に残るよう別に覚えておく
 function adoptCustom() {
   for (const n of [...state.oppDecks, ...state.myDecks]) if (!YOMI.has(n) && !state.custom.includes(n)) state.custom.push(n);
@@ -1332,8 +1326,18 @@ $('#importFile').addEventListener('change', async (e) => {
   try { d = JSON.parse(await file.text()); } catch (err) { d = null; }
   if (!isValidState(d)) { alert('このアプリのバックアップファイルではありません。'); return; }
   const total = d.seasons.reduce((n, s) => n + s.matches.length, 0);
-  if (!confirm(`現在の記録をすべて置き換えて、${d.seasons.length} シーズン・${total} 戦分を読み込みますか?`)) return;
+  if (!confirm(`いまの対戦記録を置き換えて、${d.seasons.length} シーズン・${total} 戦分を読み込みますか?\nデッキ登録は消えません(読み込んだ記録に出てくるデッキが追加で登録されます)。`)) return;
+  // 置き換えるのは対戦記録だけ。デッキまわりの設定(登録・足したデッキ・消したデッキ・並べる行)は、
+  // この端末で整えたものを残し、ファイルにある分を足す
+  const mine = state;
+  const union = (a, b) => [...new Set([...a, ...b])];
   state = normalize(d);
+  state.oppDecks = union(mine.oppDecks, state.oppDecks);
+  state.myDecks = union(mine.myDecks, state.myDecks);
+  state.custom = union(mine.custom, state.custom);
+  state.hidden = union(mine.hidden, state.hidden);
+  state.yomi = { ...state.yomi, ...mine.yomi };
+  state.lastMy = mine.lastMy || state.lastMy;
   // 読み込んだ記録に出てくるデッキは、選び直さなくて済むよう登録しておく
   for (const s of state.seasons) for (const m of s.matches) {
     if (m.opp && !state.oppDecks.includes(m.opp)) state.oppDecks.push(m.opp);
