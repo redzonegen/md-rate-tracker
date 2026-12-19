@@ -80,7 +80,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .padStep button { height: 44px; font-size: 15px; }
 .padKeys button { height: 44px; font-size: 20px; }
 #last { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-#last .k { display: flex; align-items: center; min-height: 44px; padding: 0 10px; font-size: 12px; color: var(--muted); }
+#last .k { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 10px; font-size: 13px; font-weight: 600; }
 .recent { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
 .recent .k { flex: none; color: var(--muted); }
 .marks { flex: 1; min-width: 0; display: flex; gap: 2px; }
@@ -189,8 +189,15 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--bg); font-weight: 700; }
 .submitRow { display: grid; grid-template-columns: 2fr 3fr; gap: 12px; }
 .res:disabled { opacity: .6; }
+.deltaRow { display: flex; align-items: center; gap: 10px; }
+.deltaRow .k { flex: none; font-size: 11px; line-height: 1.3; color: var(--muted); }
+#deltaBtn {
+  flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+  font-size: 16px; font-weight: 600; text-align: right;
+}
+#deltaBtn.set { border-color: var(--accent); color: var(--accent); }
 .res {
-  height: 62px; border: 0; border-radius: 14px; font-size: 19px; font-weight: 700; line-height: 1.2;
+  height: 56px; border: 0; border-radius: 14px; font-size: 19px; font-weight: 700; line-height: 1.2;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
 .res small { font-size: 12px; font-weight: 600; opacity: .85; }
@@ -303,6 +310,10 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
       <button type="button" class="res" id="loseBtn"><span class="t">負け</span><small class="num"></small></button>
       <button type="button" class="res" id="winBtn"><span class="t">勝ち</span><small class="num"></small></button>
     </div>
+    <div class="deltaRow">
+      <span class="k">レート増減<br>勝ち＋ / 負け−</span>
+      <button type="button" id="deltaBtn" class="num" aria-haspopup="dialog" aria-label="この試合のレート増減を入力"></button>
+    </div>
   </section>
   </div>
 </div>
@@ -392,6 +403,7 @@ function normalize(d) {
         id, ts: num(m.ts) || Date.now(), win: m.win === true || m.win === 1 || m.win === 'true',
         coin: typeof m.coin === 'boolean' ? m.coin : null, first: typeof m.first === 'boolean' ? m.first : null,
         my: String(m.my || ''), opp: String(m.opp || ''), rate: num(m.rate),
+        delta: num(m.delta) == null ? null : Math.abs(num(m.delta)),
       };
     });
   }
@@ -418,7 +430,7 @@ function save() {
   }
 }
 
-const VERSION = 'v13 (2026-12-19)';
+const VERSION = 'v14 (2026-12-19)';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
 const DEFAULT_STEP = 1000;
 
@@ -449,7 +461,7 @@ const PRESET_DECKS = [
   ['神碑', 'るーん'], ['霊使い', 'れいつかい'], ['R-ACE', 'れすきゅーえーす'], ['列車', 'れっしゃ'], ['レッドアイズ', 'れっどあいず'],
   ['その他', '~そのた'], ['不明', '~ふめい'],
 ];
-// 初回に相手リストへ登録しておくデッキ
+// 対戦記録も登録もまだ少ないときに、入力画面の空き枠を埋める定番デッキ
 const INITIAL_OPP = ['スネアイ', '炎王', '天盃龍', 'ユベル', 'ティアラ', 'クシャ', 'ピュアリィ', 'ラビュ', '神碑', '烙印', '粛声',
   'センチュリオン', 'R-ACE', 'ホルス', '白き森', 'アザミナ', 'デモンスミス', '原石', 'メメント', 'ライゼオル', 'M∀LICE', '青眼',
   'ジェムナイト', '千年', 'ドラゴンテイル', 'ヤミー', 'K9', '巳剣', 'アルトメギア', 'リジェネシス', 'VS', '御巫', 'マナドゥム',
@@ -465,13 +477,14 @@ const setYomi = (name, raw) => { const y = toHira(raw.trim()); if (y && !YOMI.ha
 const yomiInput = () => h('input', { type: 'text', maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'よみ(任意)', 'aria-label': 'よみがな(任意)' });
 const rowOf = (name) => (KANA_ROWS.find(([, chars]) => chars.includes(yomiOf(name)[0])) || ['他'])[0];
 // 一覧のデッキと利用者が足したデッキを合わせ、50音の行ごとにまとめる
-function deckRows(extra) {
-  const names = [...new Set([...PRESET_DECKS.map(([n]) => n), ...extra])].sort((a, b) => yomiOf(a).localeCompare(yomiOf(b), 'ja'));
+const byYomi = (a, b) => yomiOf(a).localeCompare(yomiOf(b), 'ja');
+function deckRows(extra, skip) {
+  const names = [...new Set([...PRESET_DECKS.map(([n]) => n), ...extra])].filter((n) => !skip.includes(n)).sort(byYomi);
   return [...KANA_ROWS.map(([r]) => r), '他'].map((r) => [r, names.filter((n) => rowOf(n) === r)]).filter(([, ns]) => ns.length);
 }
 // 行へ飛ぶバーと、行見出しつきのボタン一覧を作る
-function deckIndex(extra, cell, prefix) {
-  const rows = deckRows(extra);
+function deckIndex(extra, cell, prefix, skip = []) {
+  const rows = deckRows(extra, skip);
   return [
     h('div', { class: 'jump' }, rows.map(([r]) => h('button', {
       type: 'button', 'aria-label': r + 'の行へ移動', onclick: () => document.getElementById(prefix + r).scrollIntoView({ block: 'start' }),
@@ -482,18 +495,20 @@ function deckIndex(extra, cell, prefix) {
 
 let state = load();
 // 初回だけ、先頭グループを相手リストに入れておく(以後は利用者の編集を優先し、再追加しない)
-if (!state.presetDone) {
-  for (const n of INITIAL_OPP) if (!state.oppDecks.includes(n)) state.oppDecks.push(n);
-  state.presetDone = true;
+// 以前の版は定番35個を自動で登録していた。「登録 = 自分で選んだデッキ」に揃えるため、
+// その35個が1つも外されずに残っている場合に限り、一度だけ取り除く(自分で足したデッキは残る)
+if (state.presetDone && !state.presetCleared && INITIAL_OPP.every((n) => state.oppDecks.includes(n))) {
+  state.oppDecks = state.oppDecks.filter((n) => !INITIAL_OPP.includes(n));
 }
+state.presetCleared = true;
 let deckKind = 'opp';
-let form = { my: state.lastMy, opp: '', coin: null, first: null };
+let form = { my: state.lastMy, opp: '', coin: null, first: null, delta: null };
 let turnTouched = false;
 let editingId = null;
 let undoId = null;
 let undoTimer = 0;
 let oppOrder = null;
-let quickSlots = 8;
+const QUICK = 8; // 入力画面に出す相手デッキの数
 let statsMy = '';
 let chartPts = [];
 let chartScale = null;
@@ -505,22 +520,25 @@ const season = () => state.seasons.find((s) => s.id === state.seasonId);
 // 推定値を保存しないので、過去の試合を直しても後続のレートがずれたまま残らない。
 function analyze(se) {
   const ms = se.matches;
-  // 1戦あたりの変動幅を、実測点どうしの区間(勝ち W 回・負け L 回で増減 d)から最小二乗で求める。
-  // 開始レートを本人が入れていない間は、最初の区間は起点が当てにならないので学習に使わない
+  // 1戦あたりの変動幅を最小二乗で求める。材料は2種類ある:
+  //  ・増減を手で入れた試合(その1戦の幅がそのまま分かる)
+  //  ・実測レートどうしの区間(増減を入れていない W 勝 L 敗ぶんの合計が分かる)
+  // 開始レートを本人が入れていない間は、最初の区間は起点が当てにならないので使わない
   let sxy = 0, sxx = 0, sww = 0, swl = 0, sll = 0, sdw = 0, sdl = 0;
-  let anchor = se.startRate, w = 0, l = 0, trust = !!se.startSet;
+  const learn = (d, w, l) => {
+    sxy += d * (w - l); sxx += (w - l) ** 2;
+    sww += w * w; swl += w * l; sll += l * l; sdw += d * w; sdl += d * l;
+  };
+  const typed = (m) => (m.win ? m.delta : -m.delta);
+  let anchor = se.startRate, w = 0, l = 0, known = 0, trust = !!se.startSet;
   for (const m of ms) {
-    if (m.win) w++; else l++;
+    if (m.delta != null) { learn(typed(m), m.win ? 1 : 0, m.win ? 0 : 1); known += typed(m); } else if (m.win) w++; else l++;
     if (m.rate == null) continue;
-    if (trust) {
-      const d = m.rate - anchor;
-      sxy += d * (w - l); sxx += (w - l) ** 2;
-      sww += w * w; swl += w * l; sll += l * l; sdw += d * w; sdl += d * l;
-    }
-    anchor = m.rate; w = 0; l = 0; trust = true;
+    if (trust && w + l > 0) learn(m.rate - anchor - known, w, l);
+    anchor = m.rate; w = 0; l = 0; known = 0; trust = true;
   }
   // まず勝ち負け同じ幅のモデル d = step·(W − L)。データが足りれば d = gain·W − loss·L に切り替える
-  // 実測から幅を求められない間は、1戦あたり ±1000 の概算で進める
+  // 幅を求められない間は、1戦あたり ±1000 の概算で進める
   let gain = sxx > 0 && sxy > 0 ? sxy / sxx : DEFAULT_STEP, loss = gain;
   const det = sww * sll - swl * swl;
   if (det > 1e-9) {
@@ -530,21 +548,33 @@ function analyze(se) {
   gain = round2(gain); loss = round2(loss);
   const step = Math.max(gain, loss);
 
-  // 表示用レート: 実測点の間は step で進め、次の実測値との誤差を区間内の試合へ均等に配る
+  // 表示用レート: 手入力の増減があればそれで、無ければ gain/loss で進める。実測点に着いたら、
+  // 実測値との誤差を区間内の「増減を入れていない試合」へ均等に配る。0未満にはしない
+  const stepOf = (m) => (m.delta != null ? typed(m) : m.win ? gain : -loss);
   const disp = [], est = [];
   let base = se.startRate, from = 0;
   for (let i = 0; i < ms.length; i++) {
     if (ms[i].rate == null) continue;
     let e = base;
     const raw = [];
-    for (let j = from; j <= i; j++) { e += ms[j].win ? gain : -loss; raw.push(e); }
-    const err = ms[i].rate - e, k = i - from + 1;
-    // レートは0未満にならないので、推定値も0で止める
-    for (let j = from; j <= i; j++) { disp[j] = Math.max(0, round2(raw[j - from] + (err * (j - from + 1)) / k)); est[j] = j !== i; }
+    for (let j = from; j <= i; j++) { e += stepOf(ms[j]); raw.push(e); }
+    const free = ms.slice(from, i + 1).filter((m) => m.delta == null).length;
+    const err = ms[i].rate - e;
+    let share = 0;
+    for (let j = from; j <= i; j++) {
+      if (free === 0 || ms[j].delta == null) share += err / (free || i - from + 1);
+      disp[j] = Math.max(0, round2(raw[j - from] + share));
+    }
     base = ms[i].rate; from = i + 1;
   }
-  const pending = ms.length - from;
-  for (let j = from, e = base; j < ms.length; j++) { e = Math.max(0, e + (ms[j].win ? gain : -loss)); disp[j] = round2(e); est[j] = true; }
+  for (let j = from, e = base; j < ms.length; j++) { e = Math.max(0, e + stepOf(ms[j])); disp[j] = round2(e); }
+  // 実測値か手入力の増減だけでたどれる間は確かな値、概算の増減を1戦でも挟んだら次の実測まで推定とする
+  let exact = true, pending = 0;
+  for (let i = 0; i < ms.length; i++) {
+    if (ms[i].rate != null) { exact = true; pending = 0; } else if (ms[i].delta == null) exact = false;
+    est[i] = !exact;
+    if (!exact) pending++;
+  }
 
   let prev = se.startRate, peak = se.startRate, low = se.startRate, lastDelta = null;
   const rows = ms.map((m, i) => {
@@ -573,7 +603,7 @@ function analyze(se) {
   return {
     rows, rate: prev, peak, low, lastDelta, streak, streakWin, best,
     recent: { marks, n: marks.length, w: marks.filter(Boolean).length },
-    step, gain, loss, learned: sxx > 0, pending, rateEst: pending > 0, today,
+    step, gain, loss, learned: sxx > 0, pending, rateEst: ms.length > 0 && est[ms.length - 1], today,
     all: cnt(() => true), first: cnt((m) => m.first === true), second: cnt((m) => m.first === false),
     coin: { n: coinKnown.length, w: coinKnown.filter((m) => m.coin).length },
   };
@@ -652,9 +682,12 @@ function renderHistory(a) {
   $('#last').hidden = !lastRow;
   const canUndo = lastRow && lastRow.m.id === undoId;
   $('#last').classList.toggle('flash', !!canUndo);
-  if (lastRow) $('#last').replaceChildren(
-    ...(canUndo ? [h('div', { class: 'k' }, '記録しました', h('button', { type: 'button', id: 'undoBtn', onclick: undoLast }, '取り消し'))] : []),
-    matchRow(lastRow));
+  // 取り消しは直前の記録の行と入れ替えで出す(行を足すと、下のデッキ欄が押されて動いてしまう)
+  if (lastRow) $('#last').replaceChildren(canUndo
+    ? h('div', { class: 'k' },
+        h('span', { class: 'num' }, `#${lastRow.n} ${lastRow.m.win ? '勝ち' : '負け'} ${fmtRate(lastRow.rate, lastRow.est)} (${fmtDelta(lastRow.delta, lastRow.est)}) を記録`),
+        h('button', { type: 'button', id: 'undoBtn', onclick: undoLast }, '取り消し'))
+    : matchRow(lastRow));
 
   const box = $('#history');
   if (!a.rows.length) {
@@ -716,32 +749,21 @@ function renderEntry() {
   // 自分のデッキは滅多に変わらないので1行のボタンだけにし、変えるときは選択シートを開く
   $('#myBtn').textContent = `自分: ${form.my || '未選択'} ▾`;
 
-  // 相手のデッキは流行に合わせ、直近30戦で多く当たった順(同数なら通算の多い順)に並べる
-  const count = (matches) => {
-    const c = new Map();
-    for (const m of matches) if (m.opp) c.set(m.opp, (c.get(m.opp) || 0) + 1);
-    return c;
-  };
-  // 並びは記録のたびには動かさない(指が覚えた位置を保つ)。起動・シーズン切替・デッキ登録のときだけ並べ直す
+  // 入力画面には8個だけ出す。直近30戦でよく当たった相手を優先し、空いた枠は登録したデッキ
+  // (新しく登録したものから)、それでも余れば定番のデッキで埋める。
+  // 並びは記録のたびには動かさず、起動・シーズン切替・デッキ登録のときだけ作り直す
   if (!oppOrder) {
-    const recent = count(season().matches.slice(-30));
-    const total = count(state.seasons.flatMap((s) => s.matches));
-    oppOrder = state.oppDecks.slice().sort((x, y) => (recent.get(y) || 0) - (recent.get(x) || 0) || (total.get(y) || 0) - (total.get(x) || 0));
+    const recent = new Map();
+    for (const m of season().matches.slice(-30)) if (m.opp) recent.set(m.opp, (recent.get(m.opp) || 0) + 1);
+    const faced = [...recent.keys()].sort((x, y) => recent.get(y) - recent.get(x));
+    oppOrder = [...new Set([...faced, ...state.oppDecks.slice().reverse(), ...INITIAL_OPP])];
   }
-  // 入力画面にはよく当たる上位8個だけを出す。それ以外は「他のデッキ…」の選択シートで選び、
-  // 選んだものが上位に無ければ最後の枠に差し替えて見せる
-  // 並べる数は画面の高さに合わせる(3列×入る行数−「他のデッキ…」の1枠)。取り消し表示や編集バーが
-  // 出ても行数が変わらないよう、それらの高さは常に空けて計算する
-  const tab = $('#tabInput');
-  if (tab.clientHeight) {
-    const free = tab.clientHeight - $('.status').offsetHeight - 44 - 44 - 16 - (46 + 62 + 16) - 50;
-    quickSlots = Math.max(2, Math.min(6, Math.floor((free + 6) / 50))) * 3 - 1;
-  }
-  const top = oppOrder.slice(0, quickSlots);
-  if (form.opp && !top.includes(form.opp)) top[Math.min(top.length, quickSlots - 1)] = form.opp;
+  // 「他のデッキ…」で選んだものが8個の中に無ければ、最後の枠に差し替えて見せる
+  const top = oppOrder.slice(0, QUICK);
+  if (form.opp && !top.includes(form.opp)) top[QUICK - 1] = form.opp;
   $('#oppChips').replaceChildren(
     ...top.map((n) => chip(n, form.opp === n, () => { form.opp = form.opp === n ? '' : n; renderEntry(); })),
-    h('button', { type: 'button', class: 'chip add', 'aria-haspopup': 'dialog', onclick: () => openPicker('opp') }, top.length ? '他のデッキ…' : 'デッキを選ぶ…'),
+    h('button', { type: 'button', class: 'chip add', 'aria-haspopup': 'dialog', onclick: () => openPicker('opp') }, '他のデッキ…'),
   );
 
   for (const b of $('#coinSeg').children) b.setAttribute('aria-pressed', String(form.coin === (b.dataset.v === '1')));
@@ -759,10 +781,15 @@ function renderEntry() {
   $('#loseBtn').classList.toggle('cur', idx >= 0 && !se.matches[idx].win);
   $('#winBtn .t').textContent = idx >= 0 ? '勝ちで保存' : '勝ち';
   $('#loseBtn .t').textContent = idx >= 0 ? '負けで保存' : '負け';
-  // 新規記録のときは、押した後の推定レートをボタンに出す(変動幅がまだ分からない間は出さない)
-  const next = (d) => (idx < 0 && a.step > 0 ? '→ ' + fmtRate(Math.max(0, a.rate + d), true) : '');
-  $('#winBtn small').textContent = next(a.gain);
-  $('#loseBtn small').textContent = next(-a.loss);
+  // 新規記録のときは、押した後のレートをボタンに出す(増減を手で入れていて、今のレートも確かなら「約」を外す)
+  const sure = form.delta != null && !a.rateEst;
+  const next = (d) => (idx < 0 ? '→ ' + fmtRate(Math.max(0, a.rate + d), !sure) : '');
+  $('#winBtn small').textContent = next(form.delta ?? a.gain);
+  $('#loseBtn small').textContent = next(-(form.delta ?? a.loss));
+  // 一番下の増減欄。手で入れていなければ、学習した幅(まだ無ければ ±1000)で自動的に進める
+  const auto = a.gain === a.loss ? `約${Math.round(a.gain)}` : `約+${Math.round(a.gain)} / −${Math.round(a.loss)}`;
+  $('#deltaBtn').textContent = form.delta != null ? fmt(form.delta) : `自動 (${auto})`;
+  $('#deltaBtn').classList.toggle('set', form.delta != null);
 }
 
 function drawChart(a, se) {
@@ -841,7 +868,7 @@ function parseRate(raw) {
 function resetForm() {
   editingId = null;
   turnTouched = false;
-  form = { my: state.lastMy, opp: '', coin: null, first: null };
+  form = { my: state.lastMy, opp: '', coin: null, first: null, delta: null };
 }
 function setUndo(id) {
   clearTimeout(undoTimer);
@@ -853,7 +880,7 @@ function submit(win) {
   // 二度押しで同じ試合が2件入らないよう、記録直後は少しの間ボタンを止める
   for (const b of document.querySelectorAll('.res')) { b.disabled = true; setTimeout(() => { b.disabled = false; }, 600); }
   const se = season();
-  const fields = { win, coin: form.coin, first: form.first, my: form.my, opp: form.opp };
+  const fields = { win, coin: form.coin, first: form.first, my: form.my, opp: form.opp, delta: form.delta };
   const editing = se.matches.find((m) => m.id === editingId);
   if (editing) {
     Object.assign(editing, fields);
@@ -876,12 +903,12 @@ function undoLast() {
   save();
   resetForm();
   // 勝敗の押し間違いをすぐ直せるよう、取り消した試合の選択内容を入力欄に戻す
-  if (m) { form = { my: m.my, opp: m.opp, coin: m.coin, first: m.first }; turnTouched = true; }
+  if (m) { form = { my: m.my, opp: m.opp, coin: m.coin, first: m.first, delta: m.delta ?? null }; turnTouched = true; }
   render();
 }
 
 // ---------- レート入力パッド(OSのキーボードを出さない) ----------
-function openPad({ title, hint, value, unit, onOk, onClear }) {
+function openPad({ title, hint, value, unit, onOk, onClear, clearLabel = '実測を消す' }) {
   const dlg = $('#padDlg');
   let str = fmt(value);
   let fresh = true; // 最初の数字キーで初期値を置き換える
@@ -908,7 +935,7 @@ function openPad({ title, hint, value, unit, onOk, onClear }) {
           dlg.close();
           onOk(round2(n));
         } }, 'この値で確定'),
-        onClear ? h('button', { type: 'button', class: 'btn', onclick: () => { dlg.close(); onClear(); } }, '実測を消す') : null,
+        onClear ? h('button', { type: 'button', class: 'btn', onclick: () => { dlg.close(); onClear(); } }, clearLabel) : null,
         h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, 'キャンセル')),
     );
   };
@@ -951,7 +978,7 @@ function startEdit(id) {
   showTab('input');
   editingId = id;
   turnTouched = true;
-  form = { my: m.my, opp: m.opp, coin: m.coin, first: m.first };
+  form = { my: m.my, opp: m.opp, coin: m.coin, first: m.first, delta: m.delta ?? null };
   setUndo(null);
   render();
 }
@@ -981,7 +1008,7 @@ function renderDecks() {
       oppOrder = null;
     } else {
       list.push(n);
-      if (kind === 'opp' && oppOrder) oppOrder.push(n);
+      oppOrder = null;
       if (kind === 'my' && !form.my && !editingId) form.my = n;
     }
     save(); renderEntry(); renderDecks();
@@ -993,7 +1020,9 @@ function renderDecks() {
   const [jump, rows] = deckIndex(list, cell, 'deck-');
   fill('#deckBody',
     h('div', { class: 'seg' }, h('div', { class: 'opts' }, kindBtn('opp', '相手のデッキ'), kindBtn('my', '自分のデッキ'))),
-    h('p', {}, `色付きが登録済み(${list.length}個)。タップで登録・解除できます。`),
+    h('p', {}, kind === 'opp'
+      ? `色付きが登録済み(${list.length}個)。登録したデッキは、入力画面の相手ボタンと「他のデッキ…」の先頭に出ます。`
+      : `色付きが登録済み(${list.length}個)。登録したデッキは、入力画面の「自分」の選択肢の先頭に出ます。`),
     jump, rows,
     h('p', { class: 'rowHead' }, '一覧にないデッキを足す'),
     h('form', { class: 'addRow', onsubmit: (e) => {
@@ -1004,8 +1033,7 @@ function renderDecks() {
       // よみは1個だけ足すときに使う(登録済みの名前をもう一度足すと、よみだけ付け直せる)
       if (names.length === 1) setYomi(names[0], yomi.value);
       if (kind === 'my' && !form.my && !editingId) form.my = names[0];
-      // 追加分は並びの末尾に足すだけにして、入力画面のボタンの位置は動かさない
-      if (kind === 'opp' && oppOrder) for (const name of names) if (!oppOrder.includes(name)) oppOrder.push(name);
+      oppOrder = null;
       save(); renderEntry(); renderDecks();
     } }, input, yomi, h('button', { class: 'btn primary' }, '追加')),
     h('p', {}, '漢字のデッキ名は、よみを入れると50音順の位置に並びます(空欄なら「他」に入ります)。'),
@@ -1030,10 +1058,9 @@ function openPicker(kind) {
   const dlg = $('#pickDlg');
   const list = kind === 'my' ? state.myDecks : state.oppDecks;
   const choose = (name) => {
-    if (name && !list.includes(name)) {
-      list.push(name);
-      if (kind === 'opp' && oppOrder) oppOrder.push(name);
-    }
+    // 相手のデッキは選んだだけでは登録しない(登録は「デッキ登録」で自分が選んだものだけにする)。
+    // ただし一覧にない名前は、登録しておかないと次から選べないので登録する
+    if (name && !list.includes(name) && (kind === 'my' || !YOMI.has(name))) list.push(name);
     form[kind] = name;
     if (kind === 'my' && !editingId) state.lastMy = name;
     save();
@@ -1043,7 +1070,10 @@ function openPicker(kind) {
   const cell = (n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(form[kind] === n), onclick: () => choose(n) }, n);
   const input = h('input', { type: 'text', maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'デッキ名', 'aria-label': '一覧にないデッキ名' });
   const yomi = yomiInput();
-  const [jump, rows] = deckIndex(list, cell, 'pick-');
+  // 相手のデッキは、登録したものを先頭にまとめ、残りを50音順に並べる
+  const seen = state.seasons.flatMap((s) => s.matches.map((m) => m[kind])).filter(Boolean);
+  const [jump, rows] = deckIndex([...list, ...seen], cell, 'pick-', kind === 'opp' ? list : []);
+  const head = kind === 'my' ? '使っているデッキ' : '登録したデッキ';
   // 文字入力欄は末尾に置く(先頭にあると、開いた瞬間にキーボードが出て一覧が隠れる)
   fill('#pickBody',
     h('div', { class: 'stickyTop' },
@@ -1051,8 +1081,9 @@ function openPicker(kind) {
         h('h2', {}, kind === 'my' ? '自分のデッキを選ぶ' : '相手のデッキを選ぶ'),
         h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, '閉じる')),
       jump),
-    // 自分のデッキは数個しか使わないので、登録済みのものを先頭にも出す
-    kind === 'my' && list.length ? [h('p', { class: 'rowHead' }, '使っているデッキ'), h('div', { class: 'grid3' }, list.map(cell))] : [],
+    h('p', { class: 'rowHead' }, head),
+    list.length ? h('div', { class: 'grid3' }, list.slice().sort(byYomi).map(cell))
+      : h('p', {}, '「デッキ登録」タブで選んだデッキが、ここに並びます。'),
     rows,
     h('p', { class: 'rowHead' }, '一覧にないデッキ'),
     h('form', { class: 'addRow', onsubmit: (e) => {
@@ -1068,6 +1099,17 @@ function openPicker(kind) {
   dlg.scrollTop = 0;
 }
 $('#myBtn').addEventListener('click', () => openPicker('my'));
+$('#deltaBtn').addEventListener('click', () => {
+  const a = analyze(season());
+  openPad({
+    title: 'この試合のレート増減',
+    hint: '数字だけ入れてください。勝ちなら＋、負けなら−で記録します。',
+    value: form.delta ?? Math.round(a.step), unit: padUnit(a),
+    onOk: (n) => { form.delta = n; renderEntry(); },
+    onClear: form.delta == null ? null : () => { form.delta = null; renderEntry(); },
+    clearLabel: '自動に戻す',
+  });
+});
 
 $('#coinSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button');
