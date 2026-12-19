@@ -158,7 +158,13 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .decks .k { font-size: 12px; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .myRow { display: flex; align-items: center; gap: 8px; }
-#myBtn { flex: 0 1 auto; min-width: 0; }
+#myBtn { flex: 0 1 auto; min-width: 0; margin-left: auto; max-width: 70%; }
+/* デッキのボタンは3列の同じ幅に揃え、位置で覚えられるようにする */
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.grid3 .chip { width: 100%; max-width: none; padding: 0 4px; font-size: 13px; border-radius: 10px; }
+.pickHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.pickHead h2 { margin: 0; }
+#pickBody .grid3 { margin-bottom: 10px; }
 .addRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 8px; }
 .chip {
   flex: none; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel);
@@ -266,11 +272,10 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
         <button type="button" id="editCancel">やめる</button>
       </div>
       <div class="myRow">
-        <span class="k">自分</span>
-        <button type="button" id="myBtn" class="chip" aria-expanded="false"></button>
+        <span class="k">相手のデッキ</span>
+        <button type="button" id="myBtn" class="chip" aria-haspopup="dialog"></button>
       </div>
-      <div class="chips" id="myChips" hidden></div>
-      <span class="k">相手</span><div class="chips" id="oppChips"></div>
+      <div class="grid3" id="oppChips"></div>
     </div></div>
     <div class="segRow">
       <div class="seg">
@@ -296,6 +301,7 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
 
 <dialog id="menuDlg"><div id="menuBody"></div></dialog>
 <dialog id="padDlg"><div id="padBody"></div></dialog>
+<dialog id="pickDlg"><div id="pickBody"></div></dialog>
 <dialog id="nameDlg">
   <form method="dialog">
     <h2 id="nameTitle"></h2>
@@ -324,7 +330,7 @@ function setAttrs(e, attrs) {
 }
 function h(tag, attrs, ...kids) {
   const e = setAttrs(document.createElement(tag), attrs);
-  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
   return e;
 }
 const sv = (tag, attrs) => setAttrs(document.createElementNS(SVG_NS, tag), attrs);
@@ -424,12 +430,10 @@ if (!state.presetDone) {
 const catalogOpen = { opp: true, my: false };
 let form = { my: state.lastMy, opp: '', coin: null, first: null };
 let turnTouched = false;
-let myOpen = false;
 let editingId = null;
 let undoId = null;
 let undoTimer = 0;
 let oppOrder = null;
-let deckReturn = false;
 let statsMy = '';
 let chartPts = [];
 let chartScale = null;
@@ -640,7 +644,6 @@ function showTab(name) {
   $('#tabInput').hidden = name !== 'input';
   $('#tabStats').hidden = name !== 'stats';
   $('#tabDecks').hidden = name !== 'decks';
-  deckReturn = false;
   if (name === 'decks') renderDecks();
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
 }
@@ -648,16 +651,8 @@ function showTab(name) {
 function renderEntry() {
   const chip = (name, selected, onclick) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(selected), onclick }, name);
 
-  // 自分のデッキは滅多に変わらないので普段は1行に畳み、変えるときだけ開く
-  // (選択中のデッキがリストから外されていても編集中は表示する)
-  const my = state.myDecks.includes(form.my) || !form.my ? state.myDecks : [form.my, ...state.myDecks];
-  $('#myBtn').textContent = (form.my || '未選択') + ' ▾';
-  $('#myBtn').setAttribute('aria-expanded', String(myOpen));
-  $('#myChips').hidden = !myOpen;
-  $('#myChips').replaceChildren(
-    ...my.map((n) => chip(n, form.my === n, () => { form.my = n; myOpen = false; renderEntry(); })),
-    h('button', { type: 'button', class: 'chip add', onclick: () => openDecks('my') }, '＋ デッキを登録'),
-  );
+  // 自分のデッキは滅多に変わらないので1行のボタンだけにし、変えるときは選択シートを開く
+  $('#myBtn').textContent = `自分: ${form.my || '未選択'} ▾`;
 
   // 相手のデッキは流行に合わせ、直近30戦で多く当たった順(同数なら通算の多い順)に並べる
   const count = (matches) => {
@@ -671,10 +666,13 @@ function renderEntry() {
     const total = count(state.seasons.flatMap((s) => s.matches));
     oppOrder = state.oppDecks.slice().sort((x, y) => (recent.get(y) || 0) - (recent.get(x) || 0) || (total.get(y) || 0) - (total.get(x) || 0));
   }
-  const opp = oppOrder.includes(form.opp) || !form.opp ? oppOrder : [form.opp, ...oppOrder];
+  // 入力画面にはよく当たる上位8個だけを出す。それ以外は「他のデッキ…」の選択シートで選び、
+  // 選んだものが上位に無ければ最後の枠に差し替えて見せる
+  const top = oppOrder.slice(0, 8);
+  if (form.opp && !top.includes(form.opp)) top[Math.min(top.length, 7)] = form.opp;
   $('#oppChips').replaceChildren(
-    ...opp.map((n) => chip(n, form.opp === n, () => { form.opp = form.opp === n ? '' : n; renderEntry(); })),
-    h('button', { type: 'button', class: 'chip add', 'aria-label': '相手のデッキを登録', onclick: () => openDecks('opp') }, '＋'),
+    ...top.map((n) => chip(n, form.opp === n, () => { form.opp = form.opp === n ? '' : n; renderEntry(); })),
+    h('button', { type: 'button', class: 'chip add', 'aria-haspopup': 'dialog', onclick: () => openPicker('opp') }, top.length ? '他のデッキ…' : 'デッキを選ぶ…'),
   );
 
   for (const b of $('#coinSeg').children) b.setAttribute('aria-pressed', String(form.coin === (b.dataset.v === '1')));
@@ -774,7 +772,6 @@ function parseRate(raw) {
 function resetForm() {
   editingId = null;
   turnTouched = false;
-  myOpen = false;
   form = { my: state.lastMy, opp: '', coin: null, first: null };
 }
 function setUndo(id) {
@@ -917,15 +914,7 @@ function renderDecks(focusKind) {
         if (kind === 'my' && !form.my && !editingId) form.my = names[0];
         // 追加分は並びの末尾に足すだけにして、既存チップの位置は動かさない
         if (kind === 'opp' && oppOrder) for (const name of names) if (!oppOrder.includes(name)) oppOrder.push(name);
-        save();
-        if (deckReturn) {
-          // 入力画面の「＋」から来たときは、追加したデッキを選んだ状態で入力へ戻る
-          form[kind] = names[0];
-          showTab('input');
-          renderEntry();
-          return;
-        }
-        renderEntry(); renderDecks(kind);
+        save(); renderEntry(); renderDecks(kind);
       } }, input, h('button', { class: 'btn primary' }, '追加')),
       h('div', { class: 'wrapChips' },
         list.length ? list.map((n) => h('button', {
@@ -977,12 +966,48 @@ function renderDecks(focusKind) {
   );
   if (focusKind) inputs[focusKind].focus();
 }
-function openDecks(focusKind) {
+function openDecks() {
   if ($('#menuDlg').open) $('#menuDlg').close();
   showTab('decks');
-  if (typeof focusKind === 'string') { deckReturn = true; renderDecks(focusKind); }
 }
-$('#myBtn').addEventListener('click', () => { myOpen = !myOpen; renderEntry(); });
+
+// ---------- デッキ選択シート(入力画面から開く。選ぶと同時に未登録のデッキは登録する) ----------
+function openPicker(kind) {
+  const dlg = $('#pickDlg');
+  const list = kind === 'my' ? state.myDecks : state.oppDecks;
+  const choose = (name) => {
+    if (name && !list.includes(name)) {
+      list.push(name);
+      if (kind === 'opp' && oppOrder) oppOrder.push(name);
+    }
+    form[kind] = name;
+    if (kind === 'my' && !editingId) state.lastMy = name;
+    save();
+    dlg.close();
+    renderEntry();
+  };
+  const cell = (n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(form[kind] === n), onclick: () => choose(n) }, n);
+  const section = (title, names) => (names.length ? [h('p', {}, title), h('div', { class: 'grid3' }, names.map(cell))] : []);
+  const input = h('input', { type: 'text', maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: '一覧にないデッキ名', 'aria-label': '一覧にないデッキ名' });
+  // 文字入力欄は末尾に置く(先頭にあると、開いた瞬間にキーボードが出て一覧が隠れる)
+  $('#pickBody').replaceChildren(
+    h('div', { class: 'pickHead' },
+      h('h2', {}, kind === 'my' ? '自分のデッキを選ぶ' : '相手のデッキを選ぶ'),
+      h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, '閉じる')),
+    section('登録済み', kind === 'opp' && oppOrder ? oppOrder : list),
+    PRESET_DECKS.map(([group, names]) => section(group, names.filter((n) => !list.includes(n)))),
+    h('p', {}, '一覧にないデッキ'),
+    h('form', { class: 'addRow', onsubmit: (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (name) choose(name);
+    } }, input, h('button', { class: 'btn primary' }, '追加して選ぶ')),
+    h('div', { class: 'btnRow' }, h('button', { type: 'button', class: 'btn', onclick: () => choose('') }, '選択なしにする')),
+  );
+  dlg.showModal();
+  dlg.scrollTop = 0;
+}
+$('#myBtn').addEventListener('click', () => openPicker('my'));
 
 $('#coinSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button');
