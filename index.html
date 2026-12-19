@@ -333,6 +333,8 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
   return e;
 }
+// 要素の中身を入れ替える。入れ子の配列は展開し、null は捨てる(そのまま渡すと文字列として表示されてしまう)
+const fill = (sel, ...kids) => $(sel).replaceChildren(...kids.flat(Infinity).filter((c) => c != null && c !== false));
 const sv = (tag, attrs) => setAttrs(document.createElementNS(SVG_NS, tag), attrs);
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -434,6 +436,7 @@ let editingId = null;
 let undoId = null;
 let undoTimer = 0;
 let oppOrder = null;
+let quickSlots = 8;
 let statsMy = '';
 let chartPts = [];
 let chartScale = null;
@@ -668,8 +671,15 @@ function renderEntry() {
   }
   // 入力画面にはよく当たる上位8個だけを出す。それ以外は「他のデッキ…」の選択シートで選び、
   // 選んだものが上位に無ければ最後の枠に差し替えて見せる
-  const top = oppOrder.slice(0, 8);
-  if (form.opp && !top.includes(form.opp)) top[Math.min(top.length, 7)] = form.opp;
+  // 並べる数は画面の高さに合わせる(3列×入る行数−「他のデッキ…」の1枠)。取り消し表示や編集バーが
+  // 出ても行数が変わらないよう、それらの高さは常に空けて計算する
+  const tab = $('#tabInput');
+  if (tab.clientHeight) {
+    const free = tab.clientHeight - $('.status').offsetHeight - 44 - 44 - 16 - (46 + 62 + 16) - 50;
+    quickSlots = Math.max(2, Math.min(6, Math.floor((free + 6) / 50))) * 3 - 1;
+  }
+  const top = oppOrder.slice(0, quickSlots);
+  if (form.opp && !top.includes(form.opp)) top[Math.min(top.length, quickSlots - 1)] = form.opp;
   $('#oppChips').replaceChildren(
     ...top.map((n) => chip(n, form.opp === n, () => { form.opp = form.opp === n ? '' : n; renderEntry(); })),
     h('button', { type: 'button', class: 'chip add', 'aria-haspopup': 'dialog', onclick: () => openPicker('opp') }, top.length ? '他のデッキ…' : 'デッキを選ぶ…'),
@@ -958,7 +968,7 @@ function renderDecks(focusKind) {
         ])),
     ];
   };
-  $('#deckBody').replaceChildren(
+  fill('#deckBody',
     ...block('opp', '対戦相手のデッキ'),
     ...block('my', '自分のデッキ'),
     h('p', {}, '登録したデッキが入力画面の選択肢になります。名前をタップするとリストから外れます(過去の対戦記録は変わりません)。'),
@@ -990,7 +1000,7 @@ function openPicker(kind) {
   const section = (title, names) => (names.length ? [h('p', {}, title), h('div', { class: 'grid3' }, names.map(cell))] : []);
   const input = h('input', { type: 'text', maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: '一覧にないデッキ名', 'aria-label': '一覧にないデッキ名' });
   // 文字入力欄は末尾に置く(先頭にあると、開いた瞬間にキーボードが出て一覧が隠れる)
-  $('#pickBody').replaceChildren(
+  fill('#pickBody',
     h('div', { class: 'pickHead' },
       h('h2', {}, kind === 'my' ? '自分のデッキを選ぶ' : '相手のデッキを選ぶ'),
       h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, '閉じる')),
