@@ -54,7 +54,6 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .tab { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 #tabStats, #tabDecks { overflow-y: auto; overscroll-behavior: contain; }
 #tabStats > *, #tabDecks > * { flex: none; }
-#deckBody input { background: var(--panel); }
 .sec { font-size: 13px; margin: 6px 2px 0; }
 
 /* 入力タブ上部の現在レート */
@@ -163,7 +162,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 /* デッキのボタンは3列の同じ幅に揃え、位置で覚えられるようにする */
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .grid3 .chip { width: 100%; max-width: none; height: 40px; padding: 0 4px; font-size: 13px; border-radius: 10px; }
-.pickHead { display: flex; align-items: center; justify-content: space-between; }
+.pickHead { display: flex; align-items: center; gap: 8px; }
 .pickHead h2 { margin: 0; }
 #pickBody .grid3, #deckBody .grid3 { margin-bottom: 10px; }
 #deckBody .seg { margin-bottom: 8px; }
@@ -176,7 +175,20 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .jump button { flex: 1; min-width: 0; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 14px; }
 #pickBody .rowHead, #deckBody .rowHead { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--text); scroll-margin-top: 120px; }
 #deckBody .rowHead { scroll-margin-top: 58px; }
-.addRow { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto; gap: 8px; margin-bottom: 8px; }
+/* 新しいデッキを足すカード。上の一覧と地続きに見えないよう、枠と背景で区切る */
+.addCard { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 14px; padding: 14px; border: 1px solid var(--accent); border-radius: 14px; background: var(--panel); }
+#pickBody .addCard { margin-top: 20px; scroll-margin-top: 120px; }
+.addCard h3 { margin: 0; font-size: 15px; color: var(--text); }
+.addCard .lbl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.addCard input { width: 100%; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font-size: 16px; }
+.addCard p { margin: 0; }
+.addCard .ok { color: var(--text); font-weight: 600; }
+.addCard .rowPick { padding: 0; margin-top: -6px; }
+.addCard .rowPick button { height: 44px; background: var(--bg); }
+.addCard .rowPick button[aria-pressed="true"] { background: var(--accent); }
+.btn.wide { width: 100%; }
+.pickHead .btn { height: 40px; padding: 0 12px; }
+.pickHead h2 { margin-right: auto; }
 .chip {
   flex: none; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel);
   white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis;
@@ -220,7 +232,7 @@ dialog h2, #deckBody h2 { font-size: 14px; margin: 18px 0 8px; }
 dialog h2:first-child { margin-top: 0; }
 dialog p, #deckBody p { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
 .fld { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
-.fld input, .fld select, .addRow input, #nameInput {
+.fld input, .fld select, #nameInput {
   height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text);
   font-size: 16px; width: 100%; min-width: 0;
 }
@@ -441,7 +453,7 @@ function save() {
   }
 }
 
-const VERSION = 'v20 (2026-12-19)';
+const VERSION = 'v21 (2026-12-19)';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
 const DEFAULT_STEP = 1000;
 
@@ -502,10 +514,10 @@ function deckRows(extra, skip) {
     return [r, items.sort((a, b) => a[0].localeCompare(b[0], 'ja')).map(([, n]) => n)];
   }).filter(([, ns]) => ns.length);
 }
-// 一覧にないデッキを足す欄。よみは任意で、文字で打っても、並べる行を選んでもよい(どちらも複数可)
-function deckAddForm(onAdd) {
-  const input = h('input', { type: 'text', maxlength: 200, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'デッキ名', 'aria-label': '一覧にないデッキ名' });
-  const yomi = h('input', { type: 'text', maxlength: 60, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'よみ(任意)', 'aria-label': 'よみがな(任意。「、」で区切ると複数)' });
+// 新しいデッキを足すカード。デッキ名と、並べる行(複数可)だけを聞く。
+// 行を選ばなければ、かな始まりの名前は自動でその行に、漢字始まりは「他」に並ぶ
+function deckAddCard(onAdd, { id, note } = {}) {
+  const input = h('input', { type: 'text', maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: '例: 幻奏' });
   const picked = new Set();
   const rowBtn = (r) => {
     const b = h('button', { type: 'button', 'aria-pressed': 'false', 'aria-label': r + 'の行に並べる', onclick: () => {
@@ -514,19 +526,19 @@ function deckAddForm(onAdd) {
     } }, r);
     return b;
   };
-  return [
-    h('form', { class: 'addRow', onsubmit: (e) => {
-      e.preventDefault();
-      const names = input.value.split(/[、,，\n]/).map((s) => s.trim().slice(0, 30)).filter(Boolean);
-      if (!names.length) return;
-      const typed = yomi.value.split(/[、,，\s]+/).map((s) => toHira(s.trim())).filter(Boolean);
-      // 打った読みで既に入る行は、選んだ行から除く(同じ行に二重に持たせない)
-      const rows = [...picked].filter((r) => !typed.some((y) => rowOfReading(y) === r));
-      onAdd(names, [...typed, ...rows]);
-    } }, input, yomi, h('button', { class: 'btn primary' }, '追加')),
-    h('p', {}, '並べる行(任意・複数選べます。よみを打つ代わりに使えます)'),
+  return h('form', { class: 'addCard', id, onsubmit: (e) => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) { input.focus(); return; }
+    onAdd(name, [...picked]);
+  } },
+    h('h3', {}, '＋ 新しいデッキを足す'),
+    h('label', { class: 'lbl' }, 'デッキ名', input),
+    h('div', { class: 'lbl' }, '並べる行(複数選べます)'),
     h('div', { class: 'jump rowPick' }, KANA_ROWS.map(([r]) => rowBtn(r))),
-  ];
+    h('p', {}, '行を選ばないと、カタカナ・ひらがなの名前は自動で、漢字の名前は「他」に並びます。'),
+    note ? h('p', { class: 'ok', role: 'status' }, note) : null,
+    h('button', { class: 'btn primary wide' }, '追加する'));
 }
 // 行へ飛ぶバーと、行見出しつきのボタン一覧を作る
 function deckIndex(extra, cell, prefix, skip = []) {
@@ -554,6 +566,8 @@ function adoptCustom() {
 adoptCustom();
 let deckKind = 'opp';
 let deckEdit = false; // デッキ登録タブで「不要なデッキを消す」の最中か
+let deckAdd = false; // デッキ登録タブで「新しいデッキを足す」のカードを開いているか
+let deckAddNote = '';
 let form = { my: state.lastMy, opp: '', coin: null, first: null, delta: null };
 let turnTouched = false;
 let editingId = null;
@@ -791,6 +805,7 @@ function showTab(name) {
   $('#tabStats').hidden = name !== 'stats';
   $('#tabDecks').hidden = name !== 'decks';
   deckEdit = false;
+  deckAdd = false;
   if (name === 'decks') renderDecks();
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
 }
@@ -1087,8 +1102,20 @@ function renderDecks() {
         ? `色付きが登録済み(${list.length}個)。登録したデッキは、入力画面の相手ボタンと「他のデッキ…」の先頭に出ます。`
         : `色付きが登録済み(${list.length}個)。登録したデッキは、入力画面の「自分」の選択肢の先頭に出ます。`),
     h('div', { class: 'btnRow', style: 'margin-bottom:8px' },
-      h('button', { type: 'button', class: 'btn' + (deckEdit ? ' primary' : ''), onclick: () => { deckEdit = !deckEdit; renderDecks(); } },
+      deckEdit ? null : h('button', { type: 'button', class: 'btn' + (deckAdd ? ' primary' : ''), 'aria-expanded': String(deckAdd),
+        onclick: () => { deckAdd = !deckAdd; deckAddNote = ''; renderDecks(); } }, deckAdd ? '足すのをやめる' : '＋ 新しいデッキを足す'),
+      deckAdd ? null : h('button', { type: 'button', class: 'btn' + (deckEdit ? ' primary' : ''), onclick: () => { deckEdit = !deckEdit; renderDecks(); } },
         deckEdit ? '整理を終わる' : '不要なデッキを消す')),
+    deckAdd ? deckAddCard((name, rows) => {
+      if (!list.includes(name)) list.push(name);
+      adoptCustom();
+      state.hidden = state.hidden.filter((x) => x !== name);
+      // 行を選んだときだけ並べる位置を上書きする(一覧にある名前を入れれば、その並べる行を変えられる)
+      if (rows.length) state.yomi[name] = rows;
+      if (kind === 'my' && !form.my && !editingId) form.my = name;
+      deckAddNote = `「${name}」を足しました(${deckRows(list, []).filter(([, ns]) => ns.includes(name)).map(([r]) => r).join('・')}の行)。続けて足せます。`;
+      save(); renderEntry(); renderDecks();
+    }, { note: deckAddNote }) : null,
     jump, rows,
     deckEdit && state.hidden.length ? [
       h('p', { class: 'rowHead' }, `消したデッキ(${state.hidden.length}個・タップで戻す)`),
@@ -1097,17 +1124,6 @@ function renderDecks() {
         onclick: () => { state.hidden = state.hidden.filter((x) => x !== n); save(); renderEntry(); renderDecks(); },
       }, n))),
     ] : [],
-    h('p', { class: 'rowHead' }, '一覧にないデッキを足す'),
-    deckAddForm((names, readings) => {
-      for (const name of names) if (!list.includes(name)) list.push(name);
-      adoptCustom();
-      state.hidden = state.hidden.filter((x) => !names.includes(x));
-      // よみは1個だけ足すときに使う(一覧にある名前を入れると、よみだけ付け直せる)
-      if (names.length === 1 && readings.length) state.yomi[names[0]] = readings;
-      if (kind === 'my' && !form.my && !editingId) form.my = names[0];
-      save(); renderEntry(); renderDecks();
-    }),
-    h('p', {}, '漢字のデッキ名は、よみか行を指定すると50音順の位置に並びます(指定しないと「他」)。一覧にあるデッキ名を入れると、よみだけ直せます。'),
     h('div', { class: 'btnRow' },
       list.length ? h('button', { type: 'button', class: 'btn danger', onclick: () => {
         if (!confirm(`登録済みの ${list.length} 個をすべて外しますか?(過去の対戦記録は変わりません)`)) return;
@@ -1159,17 +1175,17 @@ function openPicker(kind) {
     h('div', { class: 'stickyTop' },
       h('div', { class: 'pickHead' },
         h('h2', {}, kind === 'my' ? '自分のデッキを選ぶ' : '相手のデッキを選ぶ'),
+        h('button', { type: 'button', class: 'btn', onclick: () => $('#pickAdd').scrollIntoView({ block: 'start' }) }, '＋ 新規'),
         h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, '閉じる')),
       jump),
     h('p', { class: 'rowHead' }, head),
     list.length ? h('div', { class: 'grid3' }, list.slice().sort(byYomi).map(cell))
       : h('p', {}, '「デッキ登録」タブで選んだデッキが、ここに並びます。'),
     rows,
-    h('p', { class: 'rowHead' }, '一覧にないデッキ'),
-    deckAddForm((names, readings) => {
-      if (readings.length) state.yomi[names[0]] = readings;
-      choose(names[0]);
-    }),
+    deckAddCard((name, rows) => {
+      if (rows.length) state.yomi[name] = rows;
+      choose(name);
+    }, { id: 'pickAdd' }),
     h('div', { class: 'btnRow' }, h('button', { type: 'button', class: 'btn', onclick: () => choose('') }, '選択なしにする')),
   );
   dlg.showModal();
