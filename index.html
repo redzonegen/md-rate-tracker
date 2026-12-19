@@ -41,20 +41,35 @@ button { cursor: pointer; user-select: none; -webkit-user-select: none; touch-ac
 
 /* ヘッダー */
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; }
-header button {
+#seasonBtn {
   height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel);
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600;
 }
-#seasonBtn { font-weight: 600; }
-#statsBtn { flex: none; }
+.tabs { flex: none; display: flex; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); overflow: hidden; }
+.tabs button { height: 36px; padding: 0 16px; border: 0; background: none; color: var(--muted); }
+.tabs button[aria-selected="true"] { background: var(--accent); color: var(--bg); font-weight: 700; }
+
+[hidden] { display: none !important; }
+.tab { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+#tabStats { overflow-y: auto; overscroll-behavior: contain; }
+#tabStats > * { flex: none; }
+.sec { font-size: 13px; margin: 6px 2px 0; }
+
+/* 入力タブ上部の現在レート */
+.status { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.status .top { display: flex; align-items: baseline; gap: 8px; }
+#statusSub { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; }
+#last { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+#last .k { padding: 5px 10px 0; font-size: 11px; color: var(--muted); }
 
 /* レート表示 + グラフ */
 .hero { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 6px; }
 .heroTop { display: flex; align-items: baseline; gap: 8px; }
 #rateNow { font-size: 30px; font-weight: 700; line-height: 1.1; }
 #rateDelta { font-size: 15px; font-weight: 600; }
+.heroTop .ttl { font-size: 13px; font-weight: 600; }
 #heroSub { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; }
-.chartWrap { position: relative; height: 68px; margin-top: 4px; }
+.chartWrap { position: relative; height: 130px; margin-top: 4px; }
 #chart { width: 100%; height: 100%; display: block; touch-action: none; }
 #chart .grid { stroke: var(--line); stroke-width: 1; }
 #chart .base { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
@@ -78,10 +93,11 @@ header button {
 .tile .s { font-size: 11px; color: var(--muted); }
 
 /* 履歴 */
-#history {
-  flex: 1 1 0; min-height: 56px; overflow-y: auto; overscroll-behavior: contain;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-}
+#history, #statsBody { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+#statsBody { padding: 4px 12px; }
+#statsBody details { border-top: 1px solid var(--line); }
+#statsBody summary { padding: 10px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
+#statsBody tr:last-child td { border-bottom: 0; }
 .row {
   display: grid; grid-template-columns: 28px 24px 22px 46px minmax(0, 1fr) auto auto; align-items: center; gap: 6px;
   width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left;
@@ -102,17 +118,18 @@ header button {
 .empty { padding: 16px; color: var(--muted); text-align: center; font-size: 13px; }
 
 /* 入力エリア */
-.entry { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.entry { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 #editBar { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--accent); }
 #editBar span { margin-right: auto; }
 #editBar button { height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 15px; background: var(--panel); color: var(--text); font-weight: 400; }
 #editBar .danger { color: var(--lose); }
-.chipRow { display: flex; align-items: center; gap: 6px; }
-.chipRow > .k { flex: none; width: 30px; font-size: 12px; color: var(--muted); }
-.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; }
-.chips::-webkit-scrollbar { display: none; }
+/* デッキ選択は余白を全部使い、親指に近い下側へ寄せる */
+.decks { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.decksIn { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+.decks .k { font-size: 12px; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
-  flex: none; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel);
+  flex: none; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel);
   white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis;
 }
 .chip[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); font-weight: 600; }
@@ -166,13 +183,16 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
 <div id="app">
   <header>
     <button id="seasonBtn" type="button" aria-label="シーズンと設定"></button>
-    <button id="statsBtn" type="button">詳細</button>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="input" aria-selected="true">入力</button>
+      <button type="button" role="tab" data-tab="stats" aria-selected="false">戦績</button>
+    </div>
   </header>
 
+  <div id="tabStats" class="tab" role="tabpanel" hidden>
   <section class="hero">
     <div class="heroTop">
-      <span id="rateNow" class="num"></span>
-      <span id="rateDelta" class="num"></span>
+      <span class="ttl">レート推移</span>
       <span id="heroSub" class="num"></span>
     </div>
     <div class="chartWrap">
@@ -180,21 +200,34 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
       <div id="chartTip" class="num" hidden></div>
       <div id="chartEmpty" hidden>レートを記録すると推移が表示されます</div>
     </div>
+  </section>
+  <section class="tiles" id="tiles"></section>
+  <section id="statsBody"></section>
+  <h2 class="sec">対戦履歴(タップで修正)</h2>
+  <section id="history" aria-label="対戦履歴"></section>
+  </div>
+
+  <div id="tabInput" class="tab" role="tabpanel">
+  <section class="status">
+    <div class="top">
+      <span id="rateNow" class="num"></span>
+      <span id="rateDelta" class="num"></span>
+      <span id="statusSub" class="num"></span>
+    </div>
     <div id="warn" hidden>この端末では保存できません(プライベートブラウズ中の可能性があります)</div>
   </section>
-
-  <section class="tiles" id="tiles"></section>
-
-  <section id="history" aria-label="対戦履歴"></section>
+  <section id="last" hidden></section>
 
   <section class="entry">
-    <div id="editBar" hidden>
-      <span id="editLabel"></span>
-      <button type="button" id="editDelete" class="danger">削除</button>
-      <button type="button" id="editCancel">やめる</button>
-    </div>
-    <div class="chipRow"><span class="k">自分</span><div class="chips" id="myChips"></div></div>
-    <div class="chipRow"><span class="k">相手</span><div class="chips" id="oppChips"></div></div>
+    <div class="decks"><div class="decksIn">
+      <div id="editBar" hidden>
+        <span id="editLabel"></span>
+        <button type="button" id="editDelete" class="danger">削除</button>
+        <button type="button" id="editCancel">やめる</button>
+      </div>
+      <span class="k">自分のデッキ</span><div class="chips" id="myChips"></div>
+      <span class="k">相手のデッキ</span><div class="chips" id="oppChips"></div>
+    </div></div>
     <div class="segRow">
       <div class="seg"><span class="k">コイン</span>
         <div class="opts" id="coinSeg">
@@ -215,10 +248,10 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
       <button type="button" class="res" id="winBtn">勝ち</button>
     </div>
   </section>
+  </div>
 </div>
 
 <dialog id="menuDlg"><div id="menuBody"></div></dialog>
-<dialog id="statsDlg"><div id="statsBody"></div></dialog>
 <dialog id="nameDlg">
   <form method="dialog">
     <h2 id="nameTitle"></h2>
@@ -362,9 +395,10 @@ function render() {
   const d = $('#rateDelta');
   d.textContent = a.lastDelta == null ? '' : signed(a.lastDelta);
   d.className = 'num ' + (a.lastDelta == null ? '' : deltaClass(a.lastDelta));
-  const sub = ['最高 ' + fmt(a.peak)];
+  const sub = [`${a.all.w}勝${a.all.n - a.all.w}敗 (${pct(a.all)})`];
   if (a.streak >= 2) sub.push(a.streak + (a.streakWin ? '連勝中' : '連敗中'));
-  $('#heroSub').textContent = sub.join(' ・ ');
+  $('#statusSub').textContent = sub.join(' ・ ');
+  $('#heroSub').textContent = `最高 ${fmt(a.peak)} ・ 最低 ${fmt(a.low)}`;
 
   const tile = (k, v, s) => h('div', { class: 'tile' }, h('div', { class: 'k' }, k), h('div', { class: 'v num' }, v), h('div', { class: 's num' }, s));
   const wl = (c) => `${c.w}勝${c.n - c.w}敗`;
@@ -376,26 +410,62 @@ function render() {
   );
 
   renderHistory(a);
+  renderStats(a, se);
   renderEntry();
   drawChart(a, se);
 }
 
+function matchRow({ m, n, delta }) {
+  return h('button', { type: 'button', class: 'row' + (m.id === editingId ? ' editing' : ''), onclick: () => startEdit(m.id), 'aria-label': `${n}戦目を編集` },
+    h('span', { class: 'no num' }, '#' + n),
+    h('span', { class: 'badge ' + (m.win ? 'w' : 'l') }, m.win ? '勝' : '負'),
+    h('span', { class: 'turn' }, m.first == null ? '' : m.first ? '先' : '後'),
+    h('span', { class: 'coin' }, m.coin == null ? '' : 'コイン' + (m.coin ? '○' : '×')),
+    h('span', { class: 'deck' }, m.opp || '–', m.my ? h('small', {}, ' ／ ' + m.my) : null),
+    h('span', { class: 'rate num' }, m.rate == null ? '' : fmt(m.rate)),
+    h('span', { class: 'delta num ' + (delta == null ? '' : deltaClass(delta)) }, delta == null ? '' : signed(delta)),
+  );
+}
+
 function renderHistory(a) {
+  // 入力タブには直前の1件だけを出し、押し間違いをその場で直せるようにする
+  const lastRow = a.rows[a.rows.length - 1];
+  $('#last').hidden = !lastRow;
+  if (lastRow) $('#last').replaceChildren(h('div', { class: 'k' }, '直前の記録(タップで修正)'), matchRow(lastRow));
+
   const box = $('#history');
   if (!a.rows.length) {
-    box.replaceChildren(h('div', { class: 'empty' }, '下の「勝ち」「負け」で対戦を記録します'));
+    box.replaceChildren(h('div', { class: 'empty' }, 'まだ記録がありません'));
     return;
   }
-  box.replaceChildren(...a.rows.slice().reverse().map(({ m, n, delta }) =>
-    h('button', { type: 'button', class: 'row' + (m.id === editingId ? ' editing' : ''), onclick: () => startEdit(m.id), 'aria-label': `${n}戦目を編集` },
-      h('span', { class: 'no num' }, '#' + n),
-      h('span', { class: 'badge ' + (m.win ? 'w' : 'l') }, m.win ? '勝' : '負'),
-      h('span', { class: 'turn' }, m.first == null ? '' : m.first ? '先' : '後'),
-      h('span', { class: 'coin' }, m.coin == null ? '' : 'コイン' + (m.coin ? '○' : '×')),
-      h('span', { class: 'deck' }, m.opp || '–', m.my ? h('small', {}, ' ／ ' + m.my) : null),
-      h('span', { class: 'rate num' }, m.rate == null ? '' : fmt(m.rate)),
-      h('span', { class: 'delta num ' + (delta == null ? '' : deltaClass(delta)) }, delta == null ? '' : signed(delta)),
-    )));
+  box.replaceChildren(...a.rows.slice().reverse().map(matchRow));
+}
+
+function renderStats(a, se) {
+  const box = $('#statsBody');
+  const wasOpen = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.k));
+  const table = (key, title, groups) => h('details', { 'data-k': key, open: wasOpen.has(key) },
+    h('summary', {}, `${title} (${groups.length})`),
+    groups.length
+      ? h('table', {},
+          h('tr', {}, h('th', {}, 'デッキ'), h('th', {}, '試合'), h('th', {}, '勝-負'), h('th', {}, '勝率')),
+          groups.map((g) => h('tr', {}, h('td', {}, g.name), h('td', { class: 'num' }, g.n), h('td', { class: 'num' }, `${g.w}-${g.n - g.w}`), h('td', { class: 'num' }, pct(g)))))
+      : h('p', { class: 'empty' }, 'まだ記録がありません'));
+  const kv = (k, v) => h('tr', {}, h('td', {}, k), h('td', { class: 'num' }, v));
+  box.replaceChildren(
+    h('table', {},
+      kv('現在 / 開始レート', `${fmt(a.rate)} / ${fmt(se.startRate)} (${signed(round2(a.rate - se.startRate))})`),
+      kv('最長連勝', a.best + '連勝'),
+    ),
+    table('opp', '相手デッキ別の勝率', groupBy(se.matches, 'opp')),
+    table('my', '自分のデッキ別の勝率', groupBy(se.matches, 'my')),
+  );
+}
+
+function showTab(name) {
+  $('#tabInput').hidden = name !== 'input';
+  $('#tabStats').hidden = name !== 'stats';
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
 }
 
 function renderEntry() {
@@ -529,12 +599,11 @@ function submit(win) {
   $('#rate').blur();
   resetForm();
   render();
-  if (!editing) $('#history').scrollTop = 0;
 }
 function startEdit(id) {
-  if (editingId === id) { resetForm(); render(); return; }
   const m = season().matches.find((x) => x.id === id);
   if (!m) return;
+  showTab('input');
   editingId = id;
   turnTouched = true;
   form = { my: m.my, opp: m.opp, coin: m.coin, first: m.first };
@@ -606,38 +675,7 @@ for (const dlg of document.querySelectorAll('dialog')) {
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close('cancel'); });
 }
 
-// ---------- 詳細シート ----------
-$('#statsBtn').addEventListener('click', () => {
-  const se = season();
-  const a = analyze(se);
-  const table = (title, groups) => [
-    h('h2', {}, title),
-    groups.length
-      ? h('table', {},
-          h('tr', {}, h('th', {}, 'デッキ'), h('th', {}, '試合'), h('th', {}, '勝-負'), h('th', {}, '勝率')),
-          groups.map((g) => h('tr', {}, h('td', {}, g.name), h('td', { class: 'num' }, g.n), h('td', { class: 'num' }, `${g.w}-${g.n - g.w}`), h('td', { class: 'num' }, pct(g)))))
-      : h('p', {}, 'まだ記録がありません'),
-  ];
-  const kv = (k, v) => h('tr', {}, h('td', {}, k), h('td', { class: 'num' }, v));
-  $('#statsBody').replaceChildren(
-    h('h2', {}, se.name + ' の概要'),
-    h('table', {},
-      kv('試合数', `${a.all.n} (${a.all.w}勝${a.all.n - a.all.w}敗)`),
-      kv('勝率', pct(a.all)),
-      kv('現在 / 開始レート', `${fmt(a.rate)} / ${fmt(se.startRate)} (${signed(round2(a.rate - se.startRate))})`),
-      kv('最高 / 最低レート', `${fmt(a.peak)} / ${fmt(a.low)}`),
-      kv('最長連勝', a.best + '連勝'),
-      kv('先攻勝率', `${pct(a.first)} (${a.first.w}-${a.first.n - a.first.w})`),
-      kv('後攻勝率', `${pct(a.second)} (${a.second.w}-${a.second.n - a.second.w})`),
-      kv('コイントス勝ち', `${pct(a.coin)} (${a.coin.w}/${a.coin.n})`),
-    ),
-    ...table('相手デッキ別', groupBy(se.matches, 'opp')),
-    ...table('自分のデッキ別', groupBy(se.matches, 'my')),
-    h('div', { class: 'btnRow', style: 'margin-top:16px' }, h('button', { type: 'button', class: 'btn', onclick: () => $('#statsDlg').close() }, '閉じる')),
-  );
-  $('#statsDlg').showModal();
-  $('#statsDlg').scrollTop = 0;
-});
+for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
 
 // ---------- シーズン・設定シート ----------
 function renderMenu() {
