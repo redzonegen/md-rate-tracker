@@ -14,12 +14,15 @@
 :root {
   --bg: #f4f5f9; --panel: #ffffff; --line: #c5ccdd; --text: #161b2c; --muted: #667090;
   --accent: #33457c; --win: #1f6fd6; --on-win: #ffffff; --lose: #d43c3c; --on-lose: #ffffff;
+  /* 円グラフの色(検証済みの配色の1〜5番)。不明とその他は色みのない灰色にする */
+  --pie-1: #2a78d6; --pie-2: #eb6834; --pie-3: #1baf7a; --pie-4: #eda100; --pie-5: #e87ba4; --pie-unknown: #8a94a8; --pie-other: #c5ccdd;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0b1020; --panel: #141b2f; --line: #26304d; --text: #e8ecf7; --muted: #8a94b0;
     --accent: #d9b45a; --win: #4da3ff; --on-win: #06101f; --lose: #ff6b6b; --on-lose: #1f0606;
+    --pie-1: #3987e5; --pie-2: #d95926; --pie-3: #199e70; --pie-4: #c98500; --pie-5: #d55181; --pie-unknown: #6b7590; --pie-other: #3a4566;
     color-scheme: dark;
   }
 }
@@ -140,6 +143,22 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 #statsBody summary::before { content: '▸'; color: var(--muted); }
 #statsBody details[open] summary::before { content: '▾'; }
 #statsBody summary .cnt { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
+/* 対戦相手の割合の円グラフ: 左にドーナツ、右に凡例(色・名前・割合) */
+.pieCard { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.pieCard h3 { grid-column: 1 / -1; margin: 0; font-size: 14px; }
+.pieWrap { position: relative; width: 120px; height: 120px; }
+.pieWrap svg { display: block; width: 100%; height: 100%; }
+.pieWrap .seg { cursor: pointer; transition: opacity .15s; }
+.pieCenter { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1.25; pointer-events: none; }
+.pieCenter b { font-size: 18px; font-weight: 800; }
+.pieCenter small { font-size: 11px; color: var(--muted); }
+.legend { display: flex; flex-direction: column; min-width: 0; }
+.legend button { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 28px; padding: 0; border: 0; background: none; text-align: left; font-size: 13px; transition: opacity .15s; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; }
+.legend .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend .pc { font-weight: 700; }
+.legend .pc small { font-size: 11px; font-weight: 400; color: var(--muted); }
+.dim { opacity: .3; }
 /* デッキ別の1行: 名前と試合数(左)、全体・先攻・後攻の勝率(右の3列) */
 .drow { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px 62px; column-gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
 .dhead { padding: 6px 0; font-size: 11.5px; color: var(--muted); }
@@ -519,7 +538,7 @@ function save() {
   }
 }
 
-const VERSION = 'v28 (2026-12-19)';
+const VERSION = 'v29 (2026-12-19)';
 // 相手のデッキを選ばずに記録した試合の表示名(「不明」と入力した場合も同じ扱いにする)
 const UNKNOWN = '不明';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
@@ -636,6 +655,7 @@ function adoptCustom() {
 adoptCustom();
 let deckKind = 'opp';
 const statsOpen = new Set(['opp']); // 戦績タブで開いているデッキ別の一覧
+let pieSel = ''; // 円グラフで選んでいる項目(もう一度タップで解除)
 let deckEdit = false; // デッキ登録タブで「不要なデッキを消す」の最中か
 let deckAdd = false; // デッキ登録タブで「新しいデッキを足す」のカードを開いているか
 let deckAddNote = '';
@@ -861,6 +881,44 @@ function renderHistory(a) {
   box.replaceChildren(...items);
 }
 
+// 対戦相手のデッキの割合を示す円グラフ(ドーナツ)。色で見分けられるのは6個程度までなので、
+// 多い順に5個を出し、残りは「その他」にまとめる(全デッキの内訳は下の「相手デッキ別」にある)。
+// 項目か凡例をタップすると、その項目だけを強調して中央に内訳を出す
+function pieCard(groups, total) {
+  if (!total) return null;
+  const rest = groups.slice(5);
+  const items = groups.slice(0, 5).map((g) => ({ name: g.name, n: g.n }));
+  if (rest.length) items.push({ name: `その他 (${rest.length}種類)`, n: rest.reduce((s, g) => s + g.n, 0), other: true });
+  let hue = 0;
+  for (const it of items) it.color = it.other ? 'var(--pie-other)' : it.name === UNKNOWN ? 'var(--pie-unknown)' : `var(--pie-${++hue})`;
+  if (!items.some((it) => it.name === pieSel)) pieSel = '';
+  const share = (it) => Math.round((it.n / total) * 100) + '%';
+  const pick = (it) => () => { pieSel = pieSel === it.name ? '' : it.name; render(); };
+  const dim = (it) => (pieSel && pieSel !== it.name ? ' dim' : '');
+
+  // 1周を線の長さで割り振る(円周に沿った破線として描く)。項目の間は2pxあけて、色だけに頼らず区切る
+  const R = 46, LEN = 2 * Math.PI * R, GAP = items.length > 1 ? 2 : 0;
+  const svg = sv('svg', { viewBox: '0 0 120 120', role: 'img', 'aria-label': '対戦相手のデッキの割合' });
+  let start = 0;
+  for (const it of items) {
+    const len = (it.n / total) * LEN;
+    svg.append(sv('circle', {
+      class: 'seg' + dim(it), cx: 60, cy: 60, r: R, fill: 'none', stroke: it.color, 'stroke-width': 20,
+      'stroke-dasharray': `${Math.max(0.5, len - GAP)} ${LEN}`, 'stroke-dashoffset': -start, transform: 'rotate(-90 60 60)', onclick: pick(it),
+    }));
+    start += len;
+  }
+  const sel = items.find((it) => it.name === pieSel);
+  return h('section', { class: 'pieCard' },
+    h('h3', {}, statsMy ? `対戦相手の割合 [${statsMy}]` : '対戦相手の割合'),
+    h('div', { class: 'pieWrap' }, svg,
+      h('div', { class: 'pieCenter num' }, h('b', {}, sel ? share(sel) : total + '戦'), h('small', {}, sel ? sel.n + '戦' : '合計'))),
+    h('div', { class: 'legend' }, items.map((it) => h('button', { type: 'button', class: dim(it).trim(), 'aria-pressed': String(pieSel === it.name), onclick: pick(it) },
+      h('i', { style: `background:${it.color}` }),
+      h('span', { class: 'nm' + (it.name === UNKNOWN || it.other ? ' unk' : '') }, it.name),
+      h('span', { class: 'pc num' }, share(it), h('small', {}, ` ${it.n}戦`))))));
+}
+
 function renderStats(a, se) {
   const used = [...new Set(se.matches.map((m) => m.my).filter(Boolean))];
   if (!used.includes(statsMy)) statsMy = '';
@@ -892,6 +950,7 @@ function renderStats(a, se) {
       statTile('直近10戦', pct(a.recent), a.recent.n ? wl(a.recent) : '–', ratioOf(a.recent)),
       statTile('最長連勝', String(a.best), '連勝'),
       statTile('開始から', signed(Math.round(a.rate - se.startRate)), `開始 ${fmt(se.startRate)}`)),
+    pieCard(groupBy(ms, 'opp'), ms.length),
     list('opp', statsMy ? `相手デッキ別 [${statsMy}]` : '相手デッキ別', groupBy(ms, 'opp'), ms.length),
     list('my', '自分のデッキ別', groupBy(se.matches, 'my'), se.matches.length),
   );
