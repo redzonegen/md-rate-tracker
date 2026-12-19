@@ -392,6 +392,7 @@ function normalize(d) {
   d.lastMy = typeof d.lastMy === 'string' ? d.lastMy : '';
   d.yomi = d.yomi && typeof d.yomi === 'object' && !Array.isArray(d.yomi) ? d.yomi : {};
   d.hidden = Array.isArray(d.hidden) ? d.hidden.map(String) : [];
+  d.custom = Array.isArray(d.custom) ? d.custom.map(String) : [];
   if (!d.seasons.some((s) => s.id === d.seasonId)) d.seasonId = d.seasons[d.seasons.length - 1].id;
   // 手で編集したJSONも読めるよう、文字列の数値・真偽値は変換し、重複したidは振り直す
   const num = (v) => (v === null || v === '' || typeof v === 'boolean' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -425,7 +426,7 @@ function load() {
   // 読めなかったデータは、起動時の保存で上書きされる前に別キーへ退避する
   if (raw) try { localStorage.setItem(`${KEY}-broken-${Date.now()}`, raw); } catch (e) { /* 退避できなくても起動は続ける */ }
   const s = newSeason(defaultSeasonName());
-  return { v: 1, seasonId: s.id, seasons: [s], myDecks: [], oppDecks: [], lastMy: '', yomi: {}, hidden: [] };
+  return { v: 1, seasonId: s.id, seasons: [s], myDecks: [], oppDecks: [], lastMy: '', yomi: {}, hidden: [], custom: [] };
 }
 function save() {
   try {
@@ -436,7 +437,7 @@ function save() {
   }
 }
 
-const VERSION = 'v18 (2026-12-19)';
+const VERSION = 'v19 (2026-12-19)';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
 const DEFAULT_STEP = 1000;
 
@@ -485,7 +486,7 @@ const rowOf = (name) => (KANA_ROWS.find(([, chars]) => chars.includes(yomiOf(nam
 // 一覧のデッキと利用者が足したデッキを合わせ、50音の行ごとにまとめる
 const byYomi = (a, b) => yomiOf(a).localeCompare(yomiOf(b), 'ja');
 function deckRows(extra, skip) {
-  const names = [...new Set([...PRESET_DECKS.map(([n]) => n), ...extra])].filter((n) => !skip.includes(n) && !state.hidden.includes(n)).sort(byYomi);
+  const names = [...new Set([...PRESET_DECKS.map(([n]) => n), ...state.custom, ...extra])].filter((n) => !skip.includes(n) && !state.hidden.includes(n)).sort(byYomi);
   return [...KANA_ROWS.map(([r]) => r), '他'].map((r) => [r, names.filter((n) => rowOf(n) === r)]).filter(([, ns]) => ns.length);
 }
 // 行へ飛ぶバーと、行見出しつきのボタン一覧を作る
@@ -507,6 +508,11 @@ if (state.presetDone && !state.presetCleared && INITIAL_OPP.every((n) => state.o
   state.oppDecks = state.oppDecks.filter((n) => !INITIAL_OPP.includes(n));
 }
 state.presetCleared = true;
+// 自分で足したデッキ(一覧に無い名前)は、登録を外しても一覧に残るよう別に覚えておく
+function adoptCustom() {
+  for (const n of [...state.oppDecks, ...state.myDecks]) if (!YOMI.has(n) && !state.custom.includes(n)) state.custom.push(n);
+}
+adoptCustom();
 let deckKind = 'opp';
 let deckEdit = false; // デッキ登録タブで「不要なデッキを消す」の最中か
 let form = { my: state.lastMy, opp: '', coin: null, first: null, delta: null };
@@ -1020,7 +1026,6 @@ function renderDecks() {
   const toggle = (n) => {
     const i = list.indexOf(n);
     if (i >= 0) {
-      if (!YOMI.has(n) && !confirm(`「${n}」は自分で足したデッキです。外すとこの一覧からも消えます。外しますか?`)) return;
       list.splice(i, 1);
       if (form[kind] === n && !editingId) form[kind] = '';
       if (kind === 'my' && state.lastMy === n) state.lastMy = '';
@@ -1061,6 +1066,7 @@ function renderDecks() {
       const names = input.value.split(/[、,，\n]/).map((s) => s.trim().slice(0, 30)).filter(Boolean);
       if (!names.length) return;
       for (const name of names) if (!list.includes(name)) list.push(name);
+      adoptCustom();
       state.hidden = state.hidden.filter((x) => !names.includes(x));
       // よみは1個だけ足すときに使う(登録済みの名前をもう一度足すと、よみだけ付け直せる)
       if (names.length === 1) setYomi(names[0], yomi.value);
@@ -1101,6 +1107,7 @@ function openPicker(kind) {
     // 相手のデッキは選んだだけでは登録しない(登録は「デッキ登録」で自分が選んだものだけにする)。
     // ただし一覧にない名前は、登録しておかないと次から選べないので登録する
     if (name && !list.includes(name) && (kind === 'my' || !YOMI.has(name))) list.push(name);
+    adoptCustom();
     state.hidden = state.hidden.filter((x) => x !== name);
     form[kind] = name;
     if (kind === 'my' && !editingId) state.lastMy = name;
@@ -1262,6 +1269,7 @@ $('#importFile').addEventListener('change', async (e) => {
   const total = d.seasons.reduce((n, s) => n + s.matches.length, 0);
   if (!confirm(`現在の記録をすべて置き換えて、${d.seasons.length} シーズン・${total} 戦分を読み込みますか?`)) return;
   state = normalize(d);
+  adoptCustom();
   save(); resetForm(); render(); renderMenu();
 });
 
