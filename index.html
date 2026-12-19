@@ -285,7 +285,7 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
         <button type="button" id="editCancel">やめる</button>
       </div>
       <div class="myRow">
-        <span class="k">相手のデッキ</span>
+        <span class="k">相手(よく当たる順)</span>
         <button type="button" id="myBtn" class="chip" aria-haspopup="dialog"></button>
       </div>
       <div class="grid3" id="oppChips"></div>
@@ -431,7 +431,7 @@ function save() {
   }
 }
 
-const VERSION = 'v15 (2026-12-19)';
+const VERSION = 'v16 (2026-12-19)';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
 const DEFAULT_STEP = 1000;
 
@@ -508,7 +508,6 @@ let turnTouched = false;
 let editingId = null;
 let undoId = null;
 let undoTimer = 0;
-let oppOrder = null;
 const QUICK = 8; // 入力画面に出す相手デッキの数
 let statsMy = '';
 let chartPts = [];
@@ -744,23 +743,32 @@ function showTab(name) {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
 }
 
+// 入力画面に出す相手デッキ8個。記録・取り消し・登録のたびに作り直し、いつも今の状況を映す。
+//  1. 直近30戦で当たった回数の多い順(同数なら登録したデッキが先、その次は最近当たった順)
+//  2. 8個に満たない分は、登録したデッキ(新しく登録した順)
+//  3. それでも余れば定番のデッキ
+// 直近30戦はシーズンをまたいで数える(シーズンを切り替えた直後も、流行はほぼ同じなので)
+function quickDecks() {
+  const recent = state.seasons.flatMap((s) => s.matches).filter((m) => m.opp).sort((a, b) => a.ts - b.ts).slice(-30);
+  const stat = new Map();
+  recent.forEach((m, i) => {
+    const s = stat.get(m.opp) || { n: 0, last: 0 };
+    s.n++; s.last = i;
+    stat.set(m.opp, s);
+  });
+  const reg = (n) => (state.oppDecks.includes(n) ? 1 : 0);
+  const faced = [...stat.keys()].sort((x, y) => stat.get(y).n - stat.get(x).n || reg(y) - reg(x) || stat.get(y).last - stat.get(x).last);
+  return [...new Set([...faced, ...state.oppDecks.slice().reverse(), ...INITIAL_OPP])].slice(0, QUICK);
+}
+
 function renderEntry() {
   const chip = (name, selected, onclick) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(selected), onclick }, name);
 
   // 自分のデッキは滅多に変わらないので1行のボタンだけにし、変えるときは選択シートを開く
   $('#myBtn').textContent = `自分: ${form.my || '未選択'} ▾`;
 
-  // 入力画面には8個だけ出す。直近30戦でよく当たった相手を優先し、空いた枠は登録したデッキ
-  // (新しく登録したものから)、それでも余れば定番のデッキで埋める。
-  // 並びは記録のたびには動かさず、起動・シーズン切替・デッキ登録のときだけ作り直す
-  if (!oppOrder) {
-    const recent = new Map();
-    for (const m of season().matches.slice(-30)) if (m.opp) recent.set(m.opp, (recent.get(m.opp) || 0) + 1);
-    const faced = [...recent.keys()].sort((x, y) => recent.get(y) - recent.get(x));
-    oppOrder = [...new Set([...faced, ...state.oppDecks.slice().reverse(), ...INITIAL_OPP])];
-  }
   // 「他のデッキ…」で選んだものが8個の中に無ければ、最後の枠に差し替えて見せる
-  const top = oppOrder.slice(0, QUICK);
+  const top = quickDecks();
   if (form.opp && !top.includes(form.opp)) top[QUICK - 1] = form.opp;
   $('#oppChips').replaceChildren(
     ...top.map((n) => chip(n, form.opp === n, () => { form.opp = form.opp === n ? '' : n; renderEntry(); })),
@@ -1009,10 +1017,8 @@ function renderDecks() {
       list.splice(i, 1);
       if (form[kind] === n && !editingId) form[kind] = '';
       if (kind === 'my' && state.lastMy === n) state.lastMy = '';
-      oppOrder = null;
     } else {
       list.push(n);
-      oppOrder = null;
       if (kind === 'my' && !form.my && !editingId) form.my = n;
     }
     save(); renderEntry(); renderDecks();
@@ -1037,7 +1043,6 @@ function renderDecks() {
       // よみは1個だけ足すときに使う(登録済みの名前をもう一度足すと、よみだけ付け直せる)
       if (names.length === 1) setYomi(names[0], yomi.value);
       if (kind === 'my' && !form.my && !editingId) form.my = names[0];
-      oppOrder = null;
       save(); renderEntry(); renderDecks();
     } }, input, yomi, h('button', { class: 'btn primary' }, '追加')),
     h('p', {}, '漢字のデッキ名は、よみを入れると50音順の位置に並びます(空欄なら「他」に入ります)。'),
@@ -1047,7 +1052,7 @@ function renderDecks() {
         list.length = 0;
         if (!editingId) form[kind] = '';
         if (kind === 'my') state.lastMy = '';
-        save(); oppOrder = null; renderEntry(); renderDecks();
+        save(); renderEntry(); renderDecks();
       } }, 'すべて外す') : null,
       h('button', { type: 'button', class: 'btn', onclick: () => showTab('input') }, '入力に戻る')),
   );
@@ -1165,7 +1170,7 @@ function renderMenu() {
   $('#menuBody').replaceChildren(
     h('h2', {}, 'シーズン'),
     h('label', { class: 'fld' }, '表示中',
-      h('select', { onchange: (e) => { state.seasonId = e.target.value; save(); oppOrder = null; resetForm(); render(); renderMenu(); } },
+      h('select', { onchange: (e) => { state.seasonId = e.target.value; save(); resetForm(); render(); renderMenu(); } },
         state.seasons.map((s) => h('option', { value: s.id, selected: s.id === se.id }, `${s.name} (${s.matches.length}戦)`)))),
     h('label', { class: 'fld' }, '名前',
       h('input', { type: 'text', maxlength: 30, value: se.name, onchange: (e) => { se.name = e.target.value.trim() || se.name; save(); render(); renderMenu(); } })),
@@ -1181,14 +1186,14 @@ function renderMenu() {
         if (!name) return;
         const s = newSeason(name, se.startRate);
         state.seasons.push(s); state.seasonId = s.id;
-        save(); oppOrder = null; resetForm(); render(); renderMenu();
+        save(); resetForm(); render(); renderMenu();
       } }, '新しいシーズン'),
       h('button', { type: 'button', class: 'btn danger', onclick: () => {
         if (!confirm(`「${se.name}」と ${se.matches.length} 戦分の記録を削除しますか? 元に戻せません。`)) return;
         state.seasons = state.seasons.filter((s) => s !== se);
         if (!state.seasons.length) state.seasons.push(newSeason(defaultSeasonName(), se.startRate));
         state.seasonId = state.seasons[state.seasons.length - 1].id;
-        save(); oppOrder = null; resetForm(); render(); renderMenu();
+        save(); resetForm(); render(); renderMenu();
       } }, 'このシーズンを削除')),
 
     h('h2', {}, 'デッキ'),
@@ -1225,7 +1230,7 @@ $('#importFile').addEventListener('change', async (e) => {
   const total = d.seasons.reduce((n, s) => n + s.matches.length, 0);
   if (!confirm(`現在の記録をすべて置き換えて、${d.seasons.length} シーズン・${total} 戦分を読み込みますか?`)) return;
   state = normalize(d);
-  save(); oppOrder = null; resetForm(); render(); renderMenu();
+  save(); resetForm(); render(); renderMenu();
 });
 
 save();
