@@ -13,7 +13,7 @@
 <style>
 :root {
   --bg: #f4f5f9; --panel: #ffffff; --line: #c5ccdd; --text: #161b2c; --muted: #667090;
-  --accent: #8a6710; --win: #1f6fd6; --on-win: #ffffff; --lose: #d43c3c; --on-lose: #ffffff;
+  --accent: #33457c; --win: #1f6fd6; --on-win: #ffffff; --lose: #d43c3c; --on-lose: #ffffff;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -54,12 +54,18 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .tab { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 #tabStats, #tabDecks { overflow-y: auto; overscroll-behavior: contain; }
 #tabStats > *, #tabDecks > * { flex: none; }
-.sec { font-size: 13px; margin: 6px 2px 0; }
+.sec { font-size: 14px; font-weight: 700; margin: 10px 2px 0; }
 
 /* 入力タブ上部の現在レート */
-.status { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px; }
-.status .top { display: flex; align-items: baseline; gap: 8px; }
-#statusSub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.status { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.status .top { display: flex; align-items: center; gap: 8px; }
+.rateBox { display: flex; flex-direction: column; min-width: 0; }
+.rateLine { display: flex; align-items: baseline; gap: 8px; }
+/* 小さな見出し(何の数字かを示すラベル) */
+.cap { font-size: 11px; font-weight: 400; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.fact { display: flex; flex-direction: column; line-height: 1.3; }
+.fact b { font-size: 14px; }
 #syncBtn {
   flex: none; margin-left: auto; align-self: center; height: 40px; padding: 0 10px; border: 1px solid var(--accent); border-radius: 20px;
   background: none; color: var(--accent); font-size: 13px; font-weight: 600;
@@ -80,19 +86,19 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .padStep button { height: 44px; font-size: 15px; }
 .padKeys button { height: 44px; font-size: 20px; }
 #last { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-#last .k { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 10px; font-size: 13px; font-weight: 600; }
-.recent { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; }
-.recent .k { flex: none; color: var(--muted); }
-.marks { flex: 1; min-width: 0; display: flex; gap: 2px; }
-.mk { width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+#last .k { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 10px; font-size: 13px; font-weight: 600; }
+.recent { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.recent .cap { flex: none; }
+.marks { flex: 1; min-width: 0; display: flex; gap: 3px; }
+.mk { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
 .mk.w { background: var(--win); color: var(--on-win); }
 .mk.l { background: var(--lose); color: var(--on-lose); }
 
 /* レート表示 + グラフ */
 .hero { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 6px; }
 .heroTop { display: flex; align-items: baseline; gap: 8px; }
-#rateNow { font-size: 30px; font-weight: 700; line-height: 1.1; }
-#rateDelta { font-size: 15px; font-weight: 600; }
+#rateNow { font-size: 34px; font-weight: 800; line-height: 1.05; }
+#rateDelta { font-size: 15px; font-weight: 700; }
 .heroTop .ttl { font-size: 13px; font-weight: 600; }
 #heroSub { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; }
 .chartWrap { position: relative; height: 130px; margin-top: 4px; }
@@ -112,37 +118,52 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 #warn { color: var(--lose); font-size: 12px; margin-top: 4px; }
 
 /* 勝率タイル */
-.tiles { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 5px 4px; text-align: center; min-width: 0; }
-.tile .k { font-size: 11px; color: var(--muted); }
-.tile .v { font-size: 18px; font-weight: 700; line-height: 1.2; }
-.tile .s { font-size: 11px; color: var(--muted); }
+.tiles { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tiles.t3 { grid-template-columns: repeat(3, 1fr); }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 4px 7px; text-align: center; min-width: 0; }
+.tile .k { font-size: 11.5px; color: var(--muted); }
+.tile .v { font-size: 21px; font-weight: 800; line-height: 1.25; }
+.tile .s { font-size: 11.5px; color: var(--muted); }
+/* 割合を示す細い棒(タイルとデッキ別の一覧で共通) */
+.tile .bar, .dbar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.tile .bar { margin: 3px 12px 4px; }
+.tile .bar i, .dbar i { display: block; height: 100%; border-radius: 3px; background: var(--win); }
 
 /* 履歴 */
-#history, #statsBody { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+#history { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 #history { overflow: hidden; }
 .day { padding: 4px 10px; font-size: 12px; color: var(--text); background: var(--bg); border-bottom: 1px solid var(--line); }
-#statsBody { padding: 4px 12px; }
-#statsBody details { border-top: 1px solid var(--line); }
-#statsBody summary, #deckBody summary { padding: 10px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
-#statsBody tr:last-child td { border-bottom: 0; }
+#statsBody { display: flex; flex-direction: column; gap: 8px; }
+#statsBody details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; }
+#statsBody summary { display: flex; align-items: center; gap: 8px; padding: 12px 0; font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; }
+#statsBody summary::-webkit-details-marker { display: none; }
+#statsBody summary::before { content: '▸'; color: var(--muted); }
+#statsBody details[open] summary::before { content: '▾'; }
+#statsBody summary .cnt { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
+/* デッキ別の1行: 名前と試合数(左)、勝率の棒(中)、勝率(右) */
+.drow { display: grid; grid-template-columns: minmax(0, 1fr) 76px 46px; column-gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.dname { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dmeta { grid-column: 1; font-size: 11.5px; color: var(--muted); }
+.dbar { grid-column: 2; grid-row: 1 / span 2; height: 8px; border-radius: 4px; }
+.dpct { grid-column: 3; grid-row: 1 / span 2; text-align: right; font-size: 15px; font-weight: 700; }
+.drow.few { opacity: .55; }
+/* 対戦1件の行: 左に勝敗、中央に相手のデッキ(上段)と補足(下段)、右にレートと増減 */
 .row {
-  display: grid; grid-template-columns: 34px 24px 22px 46px minmax(0, 1fr) auto auto; align-items: center; gap: 6px;
-  width: 100%; min-height: 42px; padding: 0 10px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left;
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+  width: 100%; min-height: 52px; padding: 6px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left;
 }
 .row:last-child { border-bottom: 0; }
 .row.editing { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.row .no { color: var(--muted); font-size: 11px; line-height: 1.25; }
-.row .no small { display: block; font-size: 10px; }
-.badge { display: grid; place-items: center; height: 22px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+.badge { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; font-size: 14px; font-weight: 700; }
 .badge.w { background: var(--win); color: var(--on-win); }
 .badge.l { background: var(--lose); color: var(--on-lose); }
-.row .turn { font-size: 12px; text-align: center; }
-.row .coin { font-size: 11px; color: var(--muted); white-space: nowrap; }
-.row .deck { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row .deck small { color: var(--muted); }
-.row .rate { font-weight: 600; text-align: right; }
-.row .delta { font-size: 12px; min-width: 34px; text-align: right; }
+.row .main { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.row .deck { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unk { color: var(--muted); font-weight: 400 !important; }
+.row .meta { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .nums { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; }
+.row .rate { font-size: 15px; font-weight: 700; }
+.row .delta { font-size: 12px; font-weight: 600; }
 .up { color: var(--win); } .down { color: var(--lose); } .flat { color: var(--muted); }
 .empty { padding: 16px; color: var(--muted); text-align: center; font-size: 13px; }
 
@@ -158,6 +179,9 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .decks .k { font-size: 12px; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .myRow { display: flex; align-items: center; gap: 8px; }
+.myRow .k { display: flex; flex-direction: column; line-height: 1.3; }
+.myRow .k b { font-size: 13px; color: var(--text); }
+.myRow .k small { font-size: 11px; }
 #myBtn { flex: 0 1 auto; min-width: 0; margin-left: auto; max-width: 70%; }
 /* デッキのボタンは3列の同じ幅に揃え、位置で覚えられるようにする */
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -208,7 +232,27 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .res:disabled { opacity: .6; }
 /* レート増減の数字キー(常に出しておき、押した数字は勝ち/負けボタンに出る) */
 .keys { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-.keys button { height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 18px; font-weight: 600; }
+.keys button { height: 36px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: none; font-size: 17px; font-weight: 600; }
+.keyHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 2px; }
+#deltaShow { font-size: 13px; font-weight: 700; color: var(--muted); }
+#deltaShow.set { color: var(--text); }
+/* 高さの低い画面では、見出しや余白を詰めて全体を1画面に収める */
+@media (max-height: 680px) {
+  .status { padding: 6px 12px; }
+  .rateBox .cap { display: none; }
+  #rateNow { font-size: 30px; }
+  .facts { gap: 0 12px; margin-top: 2px; padding-top: 0; border-top: 0; }
+  .fact { flex-direction: row; align-items: baseline; gap: 4px; }
+  .fact b { font-size: 12px; }
+  .recent { margin-top: 4px; font-size: 12px; }
+  .mk { width: 18px; height: 18px; font-size: 11px; }
+  .row { min-height: 44px; padding: 3px 12px; }
+  #last .k { min-height: 44px; }
+  #oppChips .chip { height: 36px; }
+  #myBtn { height: 38px; }
+  .myRow .k small { display: none; }
+  .keys button { height: 32px; }
+}
 .keys button:active { background: var(--line); }
 .res.typed small { font-size: 14px; opacity: 1; }
 .res {
@@ -274,9 +318,10 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
     </div>
   </section>
   <div class="chips" id="statsFilter" hidden></div>
+  <h2 class="sec">集計</h2>
   <section class="tiles" id="tiles"></section>
   <section id="statsBody"></section>
-  <h2 class="sec">対戦履歴(タップで修正)</h2>
+  <h2 class="sec">対戦履歴<span class="cap">　タップで修正</span></h2>
   <section id="history" aria-label="対戦履歴"></section>
   </div>
 
@@ -285,11 +330,13 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
   <div id="tabInput" class="tab" role="tabpanel">
   <section class="status">
     <div class="top">
-      <span id="rateNow" class="num"></span>
-      <span id="rateDelta" class="num"></span>
+      <div class="rateBox">
+        <span class="cap">現在のレート</span>
+        <span class="rateLine"><span id="rateNow" class="num"></span><span id="rateDelta" class="num"></span></span>
+      </div>
       <button type="button" id="syncBtn"></button>
     </div>
-    <div id="statusSub" class="num"></div>
+    <div id="statusSub" class="facts num"></div>
     <div class="recent" id="recent"></div>
     <div id="warn" hidden>この端末では保存できません(プライベートブラウズ中の可能性があります)</div>
   </section>
@@ -304,7 +351,7 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
         <button type="button" id="editCancel">やめる</button>
       </div>
       <div class="myRow">
-        <span class="k">相手(選ばなければ不明)</span>
+        <span class="k"><b>相手のデッキ</b><small>選ばなければ不明</small></span>
         <button type="button" id="myBtn" class="chip" aria-haspopup="dialog"></button>
       </div>
       <div class="grid3" id="oppChips"></div>
@@ -327,6 +374,7 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
       <button type="button" class="res" id="loseBtn"><span class="t">負け</span><small class="num"></small></button>
       <button type="button" class="res" id="winBtn"><span class="t">勝ち</span><small class="num"></small></button>
     </div>
+    <div class="keyHead"><span class="cap">レート増減(任意)　数字を押すと上のボタンに反映</span><span id="deltaShow" class="num"></span></div>
     <div class="keys num" id="deltaKeys" role="group" aria-label="この試合のレート増減(勝ちで＋、負けで−)">
       <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
       <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button>
@@ -378,11 +426,11 @@ const sv = (tag, attrs) => setAttrs(document.createElementNS(SVG_NS, tag), attrs
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const round2 = (n) => Math.round(n * 100) / 100;
-const fmt = (n) => String(round2(n));
+const fmt = (n) => String(Math.round(n));
 const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n));
 // 推定値は「約」を付けて整数に丸め、実測値と見分けられるようにする
 const fmtRate = (rate, est) => (est ? '約' + Math.round(rate) : fmt(rate));
-const fmtDelta = (delta, est) => signed(est ? Math.round(delta) : delta);
+const fmtDelta = (delta) => signed(Math.round(delta));
 const deltaClass = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : 'flat');
 const pct = (c) => (c.n ? Math.round((c.w / c.n) * 100) + '%' : '–');
 const p2 = (n) => String(n).padStart(2, '0');
@@ -457,7 +505,7 @@ function save() {
   }
 }
 
-const VERSION = 'v24 (2026-12-19)';
+const VERSION = 'v25 (2026-12-19)';
 // 相手のデッキを選ばずに記録した試合の表示名(「不明」と入力した場合も同じ扱いにする)
 const UNKNOWN = '不明';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
@@ -573,6 +621,7 @@ function adoptCustom() {
 }
 adoptCustom();
 let deckKind = 'opp';
+const statsOpen = new Set(['opp']); // 戦績タブで開いているデッキ別の一覧
 let deckEdit = false; // デッキ登録タブで「不要なデッキを消す」の最中か
 let deckAdd = false; // デッキ登録タブで「新しいデッキを足す」のカードを開いているか
 let deckAddNote = '';
@@ -693,6 +742,15 @@ function groupBy(matches, key) {
 }
 
 // ---------- 描画 ----------
+// 勝率などの集計タイル。ratio(0〜1)を渡すと、数字の下に割合の棒を出す
+function statTile(k, v, s, ratio) {
+  return h('div', { class: 'tile' }, h('div', { class: 'k' }, k), h('div', { class: 'v num' }, v),
+    ratio == null ? null : h('div', { class: 'bar' }, h('i', { style: `width:${Math.round(ratio * 100)}%` })),
+    h('div', { class: 's num' }, s));
+}
+const ratioOf = (c) => (c.n ? c.w / c.n : null);
+const wl = (c) => `${c.w}勝${c.n - c.w}敗`;
+
 function render() {
   const se = season();
   const a = analyze(se);
@@ -703,28 +761,28 @@ function render() {
   $('#syncBtn').classList.toggle('need', !a.learned || a.pending >= 10);
   const d = $('#rateDelta');
   d.textContent = a.lastDelta == null ? '' : fmtDelta(a.lastDelta, a.rateEst);
-  d.className = 'num ' + (a.lastDelta == null ? '' : deltaClass(a.lastDelta));
-  const sub = [a.today.n ? `今日 ${a.today.w}勝${a.today.n - a.today.w}敗 ${fmtDelta(a.today.delta, a.rateEst)}` : '今日はまだ0戦'];
-  if (a.pending) sub.push(`${a.pending}戦ぶん推定中`);
-  if (a.streak >= 2) sub.push(a.streak + (a.streakWin ? '連勝中' : '連敗中'));
-  $('#statusSub').textContent = sub.join(' ・ ');
+  d.className = 'num ' + (a.lastDelta == null ? '' : deltaClass(Math.round(a.lastDelta)));
+  // レートの下に、今日の成績を小さな見出しつきで並べる
+  const facts = [['今日', a.today.n ? wl(a.today) : 'まだ0戦']];
+  if (a.today.n) facts.push(['増減', fmtDelta(a.today.delta, a.rateEst), deltaClass(Math.round(a.today.delta))]);
+  if (a.streak >= 2) facts.push([a.streakWin ? '連勝' : '連敗', a.streak + (a.streakWin ? '連勝中' : '連敗中')]);
+  if (a.pending) facts.push(['未確認', a.pending + '戦ぶん']);
+  fill('#statusSub', facts.map(([k, v, cls]) => h('span', { class: 'fact' }, h('span', { class: 'cap' }, k), h('b', { class: cls || '' }, v))));
   $('#heroSub').textContent = `最高 ${fmt(a.peak)} ・ 最低 ${fmt(a.low)}`;
   // 直近10戦は古い順に左から並べる
   $('#recent').replaceChildren(
-    h('span', { class: 'k' }, '直近10戦'),
+    h('span', { class: 'cap' }, '直近10戦'),
     h('span', { class: 'marks' }, a.recent.marks.map((w) => h('span', { class: 'mk ' + (w ? 'w' : 'l') }, w ? '○' : '×'))),
-    h('span', { class: 'num' }, a.recent.n ? `${a.recent.w}勝${a.recent.n - a.recent.w}敗` : '–'),
+    h('b', { class: 'num' }, a.recent.n ? wl(a.recent) : '–'),
   );
 
-  const tile = (k, v, s) => h('div', { class: 'tile' }, h('div', { class: 'k' }, k), h('div', { class: 'v num' }, v), h('div', { class: 's num' }, s));
-  const wl = (c) => `${c.w}勝${c.n - c.w}敗`;
   // 自分のデッキで絞り込み中は、勝敗の集計だけ絞り込んだ試合で数え直す
   const t = statsMatches(se) === se.matches ? a : analyze({ startRate: se.startRate, matches: statsMatches(se) });
   $('#tiles').replaceChildren(
-    tile('勝率', pct(t.all), wl(t.all)),
-    tile('先攻勝率', pct(t.first), wl(t.first)),
-    tile('後攻勝率', pct(t.second), wl(t.second)),
-    tile('コイン勝ち', pct(t.coin), `${t.coin.w}/${t.coin.n}回`),
+    statTile('勝率', pct(t.all), wl(t.all), ratioOf(t.all)),
+    statTile('先攻', pct(t.first), wl(t.first), ratioOf(t.first)),
+    statTile('後攻', pct(t.second), wl(t.second), ratioOf(t.second)),
+    statTile('コイン勝ち', pct(t.coin), `${t.coin.w}/${t.coin.n}回`, ratioOf(t.coin)),
   );
 
   renderHistory(a);
@@ -737,15 +795,17 @@ function statsMatches(se) {
   return statsMy && se.matches.some((m) => m.my === statsMy) ? se.matches.filter((m) => m.my === statsMy) : se.matches;
 }
 
+// 対戦1件の行。上段に相手のデッキと試合後レート、下段に補足(番号・時刻・先後・コイン・自分のデッキ)と増減
 function matchRow({ m, n, delta, rate, est }) {
+  const meta = ['#' + n, fmtTime(m.ts), m.first == null ? null : m.first ? '先攻' : '後攻', m.coin == null ? null : 'コイン' + (m.coin ? '○' : '×'), m.my || null];
   return h('button', { type: 'button', class: 'row' + (m.id === editingId ? ' editing' : ''), onclick: () => startEdit(m.id), 'aria-label': `${n}戦目を編集` },
-    h('span', { class: 'no num' }, '#' + n, h('small', {}, fmtTime(m.ts))),
     h('span', { class: 'badge ' + (m.win ? 'w' : 'l') }, m.win ? '勝' : '負'),
-    h('span', { class: 'turn' }, m.first == null ? '' : m.first ? '先' : '後'),
-    h('span', { class: 'coin' }, m.coin == null ? '' : 'コイン' + (m.coin ? '○' : '×')),
-    h('span', { class: 'deck' }, m.opp || UNKNOWN, m.my ? h('small', {}, ' ／ ' + m.my) : null),
-    h('span', { class: 'rate num' }, fmtRate(rate, est)),
-    h('span', { class: 'delta num ' + deltaClass(delta) }, fmtDelta(delta, est)),
+    h('span', { class: 'main' },
+      h('span', { class: 'deck' + (m.opp ? '' : ' unk') }, m.opp || UNKNOWN),
+      h('span', { class: 'meta num' }, meta.filter(Boolean).join(' ・ '))),
+    h('span', { class: 'nums num' },
+      h('span', { class: 'rate' }, fmtRate(rate, est)),
+      h('span', { class: 'delta ' + deltaClass(Math.round(delta)) }, fmtDelta(delta, est))),
   );
 }
 
@@ -785,26 +845,25 @@ function renderStats(a, se) {
   $('#statsFilter').hidden = new Set(se.matches.map((m) => m.my)).size < 2;
   $('#statsFilter').replaceChildren(pick('', '全デッキ'), ...used.map((n) => pick(n, n)));
 
-  const box = $('#statsBody');
-  const wasOpen = new Set([...box.querySelectorAll('details[open]')].map((d) => d.dataset.k));
-  const table = (key, title, groups) => h('details', { 'data-k': key, open: wasOpen.has(key) },
-    h('summary', {}, `${title} (${groups.length})`),
+  // デッキ別の勝率は、勝率の棒つきの一覧で出す。試合数が少ない行は、当てにしすぎないよう薄くする
+  const list = (key, title, groups, total) => h('details', {
+    open: statsOpen.has(key), ontoggle: (e) => { if (e.target.open) statsOpen.add(key); else statsOpen.delete(key); },
+  },
+    h('summary', {}, title, h('span', { class: 'cnt num' }, groups.length + '種類')),
     groups.length
-      ? h('table', {},
-          h('tr', {}, h('th', {}, 'デッキ'), h('th', {}, '試合'), h('th', {}, '割合'), h('th', {}, '勝-負'), h('th', {}, '勝率')),
-          groups.map((g) => h('tr', {}, h('td', {}, g.name), h('td', { class: 'num' }, g.n),
-            h('td', { class: 'num' }, Math.round((g.n / ms.length) * 100) + '%'),
-            h('td', { class: 'num' }, `${g.w}-${g.n - g.w}`), h('td', { class: 'num' }, pct(g)))))
+      ? groups.map((g) => h('div', { class: 'drow' + (g.n < 3 ? ' few' : '') },
+          h('span', { class: 'dname' + (g.name === UNKNOWN ? ' unk' : '') }, g.name),
+          h('span', { class: 'dmeta num' }, `${g.n}戦 (${Math.round((g.n / total) * 100)}%) ・ ${wl(g)}`),
+          h('span', { class: 'dbar' }, h('i', { style: `width:${Math.round((g.w / g.n) * 100)}%` })),
+          h('span', { class: 'dpct num' }, pct(g))))
       : h('p', { class: 'empty' }, 'まだ記録がありません'));
-  const kv = (k, v) => h('tr', {}, h('td', {}, k), h('td', { class: 'num' }, v));
-  box.replaceChildren(
-    h('table', {},
-      kv('直近10戦', a.recent.n ? `${a.recent.w}勝${a.recent.n - a.recent.w}敗 (${pct(a.recent)})` : '–'),
-      kv('現在 / 開始レート', `${fmt(a.rate)} / ${fmt(se.startRate)} (${signed(round2(a.rate - se.startRate))})`),
-      kv('最長連勝', a.best + '連勝'),
-    ),
-    table('opp', statsMy ? `相手デッキ別の勝率 [${statsMy}]` : '相手デッキ別の勝率', groupBy(ms, 'opp')),
-    table('my', '自分のデッキ別の勝率', groupBy(se.matches, 'my')),
+  fill('#statsBody',
+    h('div', { class: 'tiles t3' },
+      statTile('直近10戦', pct(a.recent), a.recent.n ? wl(a.recent) : '–', ratioOf(a.recent)),
+      statTile('最長連勝', String(a.best), '連勝'),
+      statTile('開始から', signed(Math.round(a.rate - se.startRate)), `開始 ${fmt(se.startRate)}`)),
+    list('opp', statsMy ? `相手デッキ別 [${statsMy}]` : '相手デッキ別', groupBy(ms, 'opp'), ms.length),
+    list('my', '自分のデッキ別', groupBy(se.matches, 'my'), se.matches.length),
   );
 }
 
@@ -878,6 +937,8 @@ function renderEntry() {
   $('#winBtn small').textContent = label(1);
   $('#loseBtn small').textContent = label(-1);
   for (const b of document.querySelectorAll('.res')) b.classList.toggle('typed', typedIn);
+  $('#deltaShow').textContent = typedIn ? String(form.delta) : '自動';
+  $('#deltaShow').classList.toggle('set', typedIn);
 }
 
 function drawChart(a, se) {
@@ -892,13 +953,16 @@ function drawChart(a, se) {
   if (chartPts.length < 2 || !W || !H) return;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
-  const pad = { l: 36, r: 8, t: 8, b: 8 };
+  const pad = { l: 40, r: 8, t: 8, b: 18 };
   let lo = Math.min(...chartPts.map((p) => p.rate)), hi = Math.max(...chartPts.map((p) => p.rate));
   if (hi - lo < 1) { lo -= 10; hi += 10; }
   const nMax = chartPts[chartPts.length - 1].n;
   const x = (n) => pad.l + ((W - pad.l - pad.r) * n) / nMax;
   const y = (r) => pad.t + (H - pad.t - pad.b) * (1 - (r - lo) / (hi - lo));
   chartScale = { x, y, H, W };
+  // 横軸の両端に、何戦目かを示す
+  const xLabel = (txt, xPos, anchor) => { const t = sv('text', { class: 'lbl num', x: xPos, y: H - 3, 'text-anchor': anchor }); t.textContent = txt; return t; };
+  svg.append(xLabel('開始', pad.l, 'start'), xLabel(nMax + '戦目', W - pad.r, 'end'));
 
   const label = (r) => {
     const t = sv('text', { class: 'lbl num', x: 0, y: y(r), 'dominant-baseline': 'middle' });
