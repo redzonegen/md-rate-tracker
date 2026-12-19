@@ -154,20 +154,26 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .dcell small { font-size: 11px; color: var(--muted); }
 .dcell.none b { color: var(--muted); font-weight: 400; }
 .drow.few { opacity: .55; }
-/* 対戦1件の行: 左に勝敗、中央に相手のデッキ(上段)と補足(下段)、右にレートと増減 */
+/* 対戦1件の行: 左に勝敗と何戦目か、中央に相手のデッキ(上段)とタグ・自分のデッキ(下段)、右にレートと増減 */
 .row {
-  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; column-gap: 10px;
   width: 100%; min-height: 52px; padding: 6px 12px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left;
 }
 .row:last-child { border-bottom: 0; }
 .row.editing { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.badge { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; font-size: 14px; font-weight: 700; }
+.row .lead { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.row .no { font-size: 11px; line-height: 1; color: var(--muted); }
+.badge { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; font-size: 13px; font-weight: 700; }
 .badge.w { background: var(--win); color: var(--on-win); }
 .badge.l { background: var(--lose); color: var(--on-lose); }
 .row .main { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .row .deck { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .unk { color: var(--muted); font-weight: 400 !important; }
-.row .meta { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .meta { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: 2px; }
+/* 先攻/後攻とコインは小さなタグにして、縦に流し読みできるようにする(先攻だけ薄く塗る) */
+.tag { flex: none; height: 16px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font-size: 11px; line-height: 14px; color: var(--text); }
+.tag.first { background: var(--bg); }
+.row .my { min-width: 0; margin-left: 2px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .nums { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; }
 .row .rate { font-size: 15px; font-weight: 700; }
 .row .delta { font-size: 12px; font-weight: 600; }
@@ -254,6 +260,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
   .recent { margin-top: 4px; font-size: 12px; }
   .mk { width: 18px; height: 18px; font-size: 11px; }
   .row { min-height: 44px; padding: 3px 12px; }
+  .row .badge { width: 24px; height: 24px; }
+  .row .no { font-size: 10px; }
   #last .k { min-height: 44px; }
   #oppChips .chip { height: 36px; }
   #myBtn { height: 38px; }
@@ -441,7 +449,6 @@ const fmtDelta = (delta) => signed(Math.round(delta));
 const deltaClass = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : 'flat');
 const pct = (c) => (c.n ? Math.round((c.w / c.n) * 100) + '%' : '–');
 const p2 = (n) => String(n).padStart(2, '0');
-const fmtTime = (ts) => { const d = new Date(ts); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const fmtDay = (ts) => { const d = new Date(ts); return `${d.getMonth() + 1}/${d.getDate()}(${'日月火水木金土'[d.getDay()]})`; };
 
 // ---------- 状態 ----------
@@ -512,7 +519,7 @@ function save() {
   }
 }
 
-const VERSION = 'v27 (2026-12-19)';
+const VERSION = 'v28 (2026-12-19)';
 // 相手のデッキを選ばずに記録した試合の表示名(「不明」と入力した場合も同じ扱いにする)
 const UNKNOWN = '不明';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
@@ -806,14 +813,20 @@ function statsMatches(se) {
   return statsMy && se.matches.some((m) => m.my === statsMy) ? se.matches.filter((m) => m.my === statsMy) : se.matches;
 }
 
-// 対戦1件の行。上段に相手のデッキと試合後レート、下段に補足(番号・時刻・先後・コイン・自分のデッキ)と増減
+// 対戦1件の行。左端に勝敗と何戦目か、中央の上段に相手のデッキ、下段に先後・コインのタグと自分のデッキ、
+// 右に試合後レートと増減。時刻は出さない(日付は履歴の見出しにある)
 function matchRow({ m, n, delta, rate, est }) {
-  const meta = ['#' + n, fmtTime(m.ts), m.first == null ? null : m.first ? '先攻' : '後攻', m.coin == null ? null : 'コイン' + (m.coin ? '○' : '×'), m.my || null];
+  const tag = (txt, cls = '') => h('span', { class: 'tag ' + cls }, txt);
   return h('button', { type: 'button', class: 'row' + (m.id === editingId ? ' editing' : ''), onclick: () => startEdit(m.id), 'aria-label': `${n}戦目を編集` },
-    h('span', { class: 'badge ' + (m.win ? 'w' : 'l') }, m.win ? '勝' : '負'),
+    h('span', { class: 'lead' },
+      h('span', { class: 'badge ' + (m.win ? 'w' : 'l') }, m.win ? '勝' : '負'),
+      h('span', { class: 'no num' }, '#' + n)),
     h('span', { class: 'main' },
       h('span', { class: 'deck' + (m.opp ? '' : ' unk') }, m.opp || UNKNOWN),
-      h('span', { class: 'meta num' }, meta.filter(Boolean).join(' ・ '))),
+      h('span', { class: 'meta' },
+        m.first == null ? null : tag(m.first ? '先攻' : '後攻', m.first ? 'first' : ''),
+        m.coin == null ? null : tag('コイン' + (m.coin ? '○' : '×')),
+        m.my ? h('span', { class: 'my' }, m.my) : null)),
     h('span', { class: 'nums num' },
       h('span', { class: 'rate' }, fmtRate(rate, est)),
       h('span', { class: 'delta ' + deltaClass(Math.round(delta)) }, fmtDelta(delta, est))),
