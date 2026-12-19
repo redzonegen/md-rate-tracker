@@ -50,6 +50,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .tabs button[aria-selected="true"] { background: var(--accent); color: var(--bg); font-weight: 700; }
 
 [hidden] { display: none !important; }
+#updateBtn { flex: none; height: 40px; border: 0; border-radius: 10px; background: var(--accent); color: var(--bg); font-weight: 700; }
 .tab { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 #tabStats, #tabDecks { overflow-y: auto; overscroll-behavior: contain; }
 #tabStats > *, #tabDecks > * { flex: none; }
@@ -242,6 +243,8 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
     </div>
   </header>
 
+  <button type="button" id="updateBtn" hidden>新しい版があります(タップで更新)</button>
+
   <div id="tabStats" class="tab" role="tabpanel" hidden>
   <section class="hero">
     <div class="heroTop">
@@ -431,7 +434,7 @@ function save() {
   }
 }
 
-const VERSION = 'v16 (2026-12-19)';
+const VERSION = 'v17 (2026-12-19)';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
 const DEFAULT_STEP = 1000;
 
@@ -1233,8 +1236,21 @@ $('#importFile').addEventListener('change', async (e) => {
   save(); resetForm(); render(); renderMenu();
 });
 
+// 開きっぱなしだと古い版のまま使い続けてしまうので、起動時と画面に戻ってきたときに公開中の版を確かめる
+async function checkUpdate() {
+  try {
+    const res = await fetch(location.pathname, { cache: 'no-store' });
+    const m = (await res.text()).match(/const VERSION = '([^']+)'/);
+    if (m && m[1] !== VERSION) $('#updateBtn').hidden = false;
+  } catch (e) { /* オフラインなどで確かめられないときは何もしない */ }
+}
+// 単なる再読み込みだと古いキャッシュが返ることがあるので、URLを変えて取り直す
+$('#updateBtn').addEventListener('click', () => location.replace(`${location.pathname}?v=${Date.now()}`));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+
 save();
 render();
+checkUpdate();
 </script>
 </body>
 </html>
