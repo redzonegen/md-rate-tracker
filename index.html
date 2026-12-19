@@ -60,17 +60,26 @@ header { display: flex; align-items: center; justify-content: space-between; gap
   background: var(--text); color: var(--bg); box-shadow: 0 12px 40px rgba(0, 0, 0, .45);
   transform: translateX(-50%); animation: lamentIn .45s cubic-bezier(.2, 1.5, .4, 1), lamentShake .5s .55s, lamentOut .4s 3.4s forwards;
 }
+/* 上振れのときは、震える代わりに弾ませて、枠を金色にする */
+#lament.up { border: 3px solid #d9b45a; animation: lamentIn .45s cubic-bezier(.2, 1.5, .4, 1), lamentHop .6s .5s, lamentOut .4s 3.4s forwards; }
 #lament b { font-size: 20px; line-height: 1.35; }
 #lament small { font-size: 12px; opacity: .75; }
 .coinFlip {
   width: 54px; height: 54px; display: grid; place-items: center; border: 3px solid #a8842f; border-radius: 50%;
   background: #d9b45a; color: #3a2a00; font-size: 22px; font-weight: 800; animation: coinSpin 1s cubic-bezier(.2, .7, .3, 1);
 }
+.quipIcons { display: flex; gap: 12px; }
+/* 連勝・連敗の印。コインと同じ大きさの丸で、勝ち負けの色にする */
+.duelBadge { width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%; font-size: 22px; font-weight: 800; animation: badgePop .5s cubic-bezier(.2, 1.6, .4, 1); }
+.duelBadge.w { background: var(--win); color: var(--on-win); }
+.duelBadge.l { background: var(--lose); color: var(--on-lose); }
+@keyframes badgePop { from { transform: scale(0); } to { transform: none; } }
 @keyframes lamentIn { from { opacity: 0; transform: translateX(-50%) scale(.6); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
 @keyframes lamentShake { 0%, 100% { margin-left: 0; } 20% { margin-left: -9px; } 40% { margin-left: 9px; } 60% { margin-left: -5px; } 80% { margin-left: 5px; } }
+@keyframes lamentHop { 0%, 100% { margin-top: 0; } 30% { margin-top: -14px; } 60% { margin-top: 0; } 80% { margin-top: -6px; } }
 @keyframes lamentOut { to { opacity: 0; transform: translateX(-50%) translateY(12px); } }
 @keyframes coinSpin { from { transform: translateY(-46px) rotateX(1440deg); } to { transform: none; } }
-@media (prefers-reduced-motion: reduce) { #lament, .coinFlip { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #lament, .coinFlip, .duelBadge { animation: none; } }
 #updateBtn { flex: none; height: 40px; border: 0; border-radius: 10px; background: var(--accent); color: var(--bg); font-weight: 700; }
 .tab { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 #tabStats, #tabDecks { overflow-y: auto; overscroll-behavior: contain; }
@@ -448,7 +457,7 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
 </div>
 
 <div id="lament" role="status" hidden>
-  <div class="coinFlip">裏</div>
+  <div class="quipIcons"><div class="coinFlip" id="lamentCoin">裏</div><div class="duelBadge" id="lamentDuel">勝</div></div>
   <b id="lamentText"></b>
   <small id="lamentSub" class="num"></small>
 </div>
@@ -571,7 +580,7 @@ function save() {
   }
 }
 
-const VERSION = 'v33 (2026-12-19)';
+const VERSION = 'v35 (2026-12-19)';
 // 相手のデッキを選ばずに記録した試合の表示名(「不明」と入力した場合も同じ扱いにする)
 const UNKNOWN = '不明';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
@@ -1199,11 +1208,12 @@ function submit(win) {
   save();
   resetForm();
   render();
-  // 前の嘆きが残っていたら片付け、今回の記録で3連続以上になったときだけ新しく出す
+  // 前の一言が残っていたら片付け、今回の記録でコインか勝敗の連続が3以上になったときだけ新しく出す
   $('#lament').hidden = true;
   if (!editing) {
-    const streak = tossLossStreak(se.matches);
-    if (streak >= 3) showLament(streak, se.matches[se.matches.length - 1].coin === false);
+    const coin = streakOf(se.matches, tossOf);
+    const duel = streakOf(se.matches, (m) => m.win);
+    showQuip(coin.n >= 3 ? coin : null, duel.n >= 3 ? duel : null, se.matches[se.matches.length - 1].coin != null);
   }
 }
 
@@ -1235,23 +1245,88 @@ const LAMENTS = [
   'ここまで来たら笑うしかない', '下振れの向こう側へようこそ', 'あなたは選ばれし者(悪い意味で)',
   '後攻の神として祀られる日も近い', '確率論に喧嘩を売る存在',
 ];
-// コインを記録していない試合は、後攻ならコイン負けとして数える(勝てばふつう先攻を取るため)
-const tossLost = (m) => m.coin === false || (m.coin == null && m.first === false);
-function tossLossStreak(matches) {
+// コイン勝ちが続いたとき(上振れ)の一言。置き換えの記号は嘆きと同じ
+const CHEERS = [
+  '上振れ来てる!', '先攻、いただきます', 'コインに愛されし者',
+  '今日のコイン、わかってる', 'この流れ、止めるな', '表しか出ないコイン、手に入れました',
+  '{n}連続先攻。これが実力(運)', '確率 {p}。持ってるねぇ', '運営さん、ありがとう',
+  '先攻展開の時間だ', '今のうちに勝っておけ', '後で下振れで回収されるやつ',
+  '上振れの前借り中', 'コイントス強者の風格', 'もはや先攻が実家',
+  '今日は宝くじを買おう(いい意味で)', '確率の神、微笑む', 'この運、ガチャに取っておきたかった',
+  '怖いのは相手のうららだけ', '展開、通ればな(フラグ)', 'ずっとこっちのターン',
+  '表、表、また表', '{n}連続。そろそろ怖い', '先攻{n}連続の実績を解除しました',
+  'コインが言うことを聞いてくれる日', '今日は負ける気がしない(コイントスは)', '上振れ界の新星',
+  '徳を積んだ甲斐があった', 'この調子で誘発も引いてくれ', '勝って兜の緒を締めよ(次は裏)',
+  'コイントスだけならランカー', 'これが主人公補正', '{pct}% を引く豪運。ここで使っていいのか',
+  '先攻の景色、最高です', 'コインくん、今日は機嫌がいい', '運の貯金を切り崩す音がする',
+];
+// 連勝中の一言({n} は連勝数)
+const WIN_STREAK = [
+  '{n}連勝! 今日は調子いい', '止まらない、止められない', 'これが実力',
+  '{n}連勝。環境、理解した', 'デッキが応えてくれてる', '今なら誰にも負ける気がしない',
+  'この勢いで駆け上がれ', '引きが神がかってる', '相手が弱いんじゃない、こっちが強い',
+  '{n}連勝中。なお慢心は敗北フラグ', 'プレイングが冴えてる', '勝ちすぎて怖い',
+  '上振れと実力の合わせ技', 'このデッキ、強くね?', '連勝ボーナスください',
+  '今日はここでやめるのが賢い(やめない)', '{n}連勝。誰かに自慢したい', '無敵タイム突入',
+  '構築が正解だった証明', 'デュエルの神、降臨中', '{n}連勝。レートがおいしい',
+  '勝利の味を覚えてしまった',
+];
+// 連敗中の一言({n} は連敗数)
+const LOSE_STREAK = [
+  '{n}連敗…今日はやめとく?', '深呼吸しよう', 'デッキのせいにしていい',
+  '事故は誰にでもある', '{n}連敗。これも環境のせい', '引きが弱すぎる',
+  '相手が毎回上振れてる気がする', '構築を見直す時が来た', '一旦お茶でも飲もう',
+  'レートは投げ捨てるもの', '{n}連敗中。ここから捲るのが主人公', '手札事故を引き寄せる体質',
+  'ティルト注意報', '負けから学ぶことは多い(学びすぎ)', '今日のデッキ、やる気ない',
+  'マッチング運がない', '誘発を握れない病', '切り替えていこう({n}回目)',
+  'これは下振れ、実力じゃない', '寝て起きたら勝てる', '{n}連敗。溶けるレート、溶ける心',
+  '次は勝てる(根拠なし)',
+];
+// コインの連続と勝敗の連続が重なったときの一言。[コインに勝っているか][勝負に勝っているか]で選ぶ
+const COMBO = {
+  true: {
+    true: ['コインも勝負も絶好調', '先攻取って勝つ。シンプルに強い', '今日は全部うまくいく', '流れが来てる。乗るしかない', '運も実力も味方してる', '無双状態', '上振れのフルコース'],
+    false: ['先攻取って負けるのが一番つらい', 'コインは勝ってる。コインは', '運はある。あとは…', '先攻の無駄遣い', 'コイントスだけ強い', '言い訳ができない負け', '先攻でこれなら後攻だと…考えるのはやめよう'],
+  },
+  false: {
+    true: ['後攻でも勝つ。これが実力', 'コインに負けて勝負に勝つ', '捲りの達人', '先攻いらない説', '後攻ワンキル職人', '下振れを実力でねじ伏せる', 'コイントス? 関係ないね'],
+    false: ['コインも勝負も負け。今日は厄日', '踏んだり蹴ったりとはこのこと', '後攻で負け続ける修行', '泣きっ面にハチ', '全部コインのせい(ということにする)', '今日はもうアプリを閉じよう', '下振れのフルコース'],
+  },
+};
+// 最後の試合から、同じ結果が何戦続いているかを数える(yes: その結果が「勝ち側」か)。
+// 結果を記録していない試合(null)に当たったら、そこで連続は途切れる
+function streakOf(matches, key) {
+  const last = matches.length ? key(matches[matches.length - 1]) : null;
   let n = 0;
-  for (let i = matches.length - 1; i >= 0 && tossLost(matches[i]); i--) n++;
-  return n;
+  for (let i = matches.length - 1; last != null && i >= 0 && key(matches[i]) === last; i--) n++;
+  return { n, yes: last === true };
 }
+// コインを記録していない試合は、先攻ならコイン勝ち、後攻ならコイン負けとして数える(勝てばふつう先攻を取るため)
+const tossOf = (m) => (m.coin != null ? m.coin : m.first);
 let lamentTimer = 0;
 let lastLament = '';
-function showLament(n, byCoin) {
+// コイン(coin)か勝敗(duel)の連続が3以上のときに、一言を出す。両方あれば1枚にまとめ、組み合わせ用の一言にする
+function showQuip(coin, duel, byCoin) {
+  if (!coin && !duel) return;
+  const pool = coin && duel ? COMBO[coin.yes][duel.yes] : coin ? (coin.yes ? CHEERS : LAMENTS) : duel.yes ? WIN_STREAK : LOSE_STREAK;
   // 直前と同じ一言は続けて出さない
-  const lines = LAMENTS.filter((s) => s !== lastLament);
+  const lines = pool.filter((s) => s !== lastLament);
   lastLament = lines[Math.floor(Math.random() * lines.length)];
+  const n = coin ? coin.n : duel.n;
   const pct = 100 / 2 ** n;
   $('#lamentText').textContent = lastLament.replace('{n}', n).replace('{p}', `1/${2 ** n}`).replace('{pct}', pct >= 1 ? Math.round(pct) : pct.toFixed(1));
-  $('#lamentSub').textContent = `${byCoin ? 'コイン負け' : '後攻'} ${n}連続 ・ 確率 1/${2 ** n}`;
+  const parts = [];
+  if (coin) parts.push(`${byCoin ? (coin.yes ? 'コイン勝ち' : 'コイン負け') : coin.yes ? '先攻' : '後攻'} ${coin.n}連続 (確率 1/${2 ** coin.n})`);
+  if (duel) parts.push(`${duel.n}${duel.yes ? '連勝' : '連敗'}中`);
+  $('#lamentSub').textContent = parts.join(' ・ ');
+  $('#lamentCoin').hidden = !coin;
+  $('#lamentCoin').textContent = coin && coin.yes ? '表' : '裏';
+  $('#lamentDuel').hidden = !duel;
+  $('#lamentDuel').textContent = duel && duel.yes ? '勝' : '負';
+  $('#lamentDuel').className = 'duelBadge ' + (duel && duel.yes ? 'w' : 'l');
   const el = $('#lament');
+  // 勝負の連続があればその勝ち負けで、無ければコインの勝ち負けで、弾ませるか震わせるかを決める
+  el.classList.toggle('up', duel ? duel.yes : coin.yes);
   // 続けて出るときも演出を最初からやり直す
   el.hidden = true;
   void el.offsetWidth;
