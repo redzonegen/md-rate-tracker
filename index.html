@@ -480,6 +480,8 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
 <script>
 'use strict';
 const KEY = 'md-rate-tracker-v1';
+// 読み込みの直前の状態を1回分だけ残しておくキー(設定の「読み込む前に戻す」で使う)
+const UNDO_KEY = KEY + '-before-import';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const $ = (s) => document.querySelector(s);
 
@@ -580,8 +582,15 @@ function save() {
     $('#warn').hidden = false;
   }
 }
+// 最後の読み込みの直前に残した状態({ at, state })。残っていなければ null
+function importUndo() {
+  try {
+    const u = JSON.parse(localStorage.getItem(UNDO_KEY));
+    return u && isValidState(u.state) ? u : null;
+  } catch (e) { return null; }
+}
 
-const VERSION = 'v45 (2026-12-19)';
+const VERSION = 'v46 (2026-12-20)';
 // 相手のデッキを選ばずに記録した試合の表示名(「不明」と入力した場合も同じ扱いにする)
 const UNKNOWN = '不明';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
@@ -1868,7 +1877,8 @@ for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('c
 // ---------- シーズン・設定シート ----------
 function renderMenu() {
   const se = season();
-  $('#menuBody').replaceChildren(
+  const undo = importUndo();
+  fill('#menuBody',
     h('h2', {}, 'シーズン'),
     h('label', { class: 'fld' }, '表示中',
       h('select', { onchange: (e) => { state.seasonId = e.target.value; save(); resetForm(); render(); renderMenu(); } },
@@ -1906,6 +1916,15 @@ function renderMenu() {
       h('button', { type: 'button', class: 'btn', onclick: exportData }, '書き出し'),
       h('button', { type: 'button', class: 'btn', onclick: () => $('#importFile').click() }, '読み込み'),
       h('button', { type: 'button', class: 'btn', onclick: () => $('#menuDlg').close() }, '閉じる')),
+    undo ? h('div', { class: 'btnRow', style: 'margin-top:8px' },
+      h('button', { type: 'button', class: 'btn', onclick: () => {
+        const at = new Date(undo.at);
+        const count = (st) => st.seasons.reduce((n, s) => n + s.matches.length, 0);
+        if (!confirm(`${fmtDay(undo.at)} ${p2(at.getHours())}:${p2(at.getMinutes())} の読み込みの前に戻しますか?\nいまの ${count(state)} 戦が、読み込む前の ${count(undo.state)} 戦に戻ります。読み込みのあとに記録した試合も消えます。`)) return;
+        state = normalize(undo.state);
+        localStorage.removeItem(UNDO_KEY);
+        save(); resetForm(); render(); renderMenu();
+      } }, '読み込む前に戻す')) : null,
     h('p', { style: 'margin-top:14px' }, 'バージョン ' + VERSION),
   );
 }
@@ -1929,27 +1948,54 @@ $('#importFile').addEventListener('change', async (e) => {
   try { d = JSON.parse(await file.text()); } catch (err) { d = null; }
   if (!isValidState(d)) { alert('このアプリのバックアップファイルではありません。'); return; }
   const total = d.seasons.reduce((n, s) => n + s.matches.length, 0);
-  if (!confirm(`いまの対戦記録を置き換えて、${d.seasons.length} シーズン・${total} 戦分を読み込みますか?\nデッキ登録は消えません(読み込んだ記録に出てくるデッキが追加で登録されます)。`)) return;
-  // 置き換えるのは対戦記録だけ。デッキまわりの設定(登録・足したデッキ・消したデッキ・並べる行)は、
-  // この端末で整えたものを残し、ファイルにある分を足す
-  const mine = state;
+  if (!confirm(`ファイルの ${d.seasons.length} シーズン・${total} 戦分を読み込みますか?\nいまの対戦記録とデッキ登録は消えません(ファイルの記録を足し、同じ試合はファイルの内容に更新します)。`)) return;
+  // 読み込む前の状態を1回分だけ残す(思った結果と違ったら、設定の「読み込む前に戻す」で戻せる)
+  try { localStorage.setItem(UNDO_KEY, JSON.stringify({ at: Date.now(), state })); } catch (err) { /* 残せなくても読み込みは続ける */ }
+  const got = normalize(d);
+  // まだ何も記録していない端末なら、起動時に作った空のシーズンは残さない
+  if (state.seasons.length === 1 && !state.seasons[0].matches.length && !state.seasons[0].startSet) state.seasons = [];
+  // 端末の対戦記録は消さない。ファイルのシーズンは、同じシーズンが端末にあればそこへ足し、なければシーズンごと足す
+  const ids = new Set(state.seasons.flatMap((s) => s.matches.map((m) => m.id)));
+  let added = 0, updated = 0;
+  for (const fs of got.seasons) {
+    const mine = state.seasons.find((s) => s.id === fs.id);
+    const to = mine || { ...fs, matches: [] };
+    if (!mine) state.seasons.push(to);
+    const before = added;
+    for (const m of fs.matches) {
+      const old = mine && mine.matches.find((x) => x.id === m.id);
+      if (old) {
+        // 同じ試合はファイルの内容に更新する。ファイルで空の項目は、端末で入れた値を残す
+        for (const [k, v] of Object.entries(m)) if (v != null && v !== '') old[k] = v;
+        updated++;
+      } else {
+        while (ids.has(m.id)) m.id = uid(); // 別のシーズンの試合とidが重なったら振り直す
+        ids.add(m.id);
+        to.matches.push(m);
+        added++;
+      }
+    }
+    if (mine && added > before) mine.matches.sort((a, b) => a.ts - b.ts);
+  }
+  state.seasonId = got.seasonId;
+  // デッキまわりの設定(登録・足したデッキ・消したデッキ・並べる行)も、この端末で整えたものを残し、ファイルにある分を足す
   const union = (a, b) => [...new Set([...a, ...b])];
-  state = normalize(d);
-  state.oppDecks = union(mine.oppDecks, state.oppDecks);
-  state.myDecks = union(mine.myDecks, state.myDecks);
-  state.custom = union(mine.custom, state.custom);
-  state.hidden = union(mine.hidden, state.hidden);
-  state.yomi = { ...state.yomi, ...mine.yomi };
-  state.lastMy = mine.lastMy || state.lastMy;
-  state.quipSeen = mine.quipSeen;
+  state.oppDecks = union(state.oppDecks, got.oppDecks);
+  state.myDecks = union(state.myDecks, got.myDecks);
+  state.custom = union(state.custom, got.custom);
+  state.hidden = union(state.hidden, got.hidden);
+  state.yomi = { ...got.yomi, ...state.yomi };
+  state.lastMy = state.lastMy || got.lastMy;
   // 読み込んだ記録に出てくるデッキは、選び直さなくて済むよう登録しておく
-  for (const s of state.seasons) for (const m of s.matches) {
+  for (const s of got.seasons) for (const m of s.matches) {
     if (m.opp && !state.oppDecks.includes(m.opp)) state.oppDecks.push(m.opp);
     if (m.my && !state.myDecks.includes(m.my)) state.myDecks.push(m.my);
   }
   state.hidden = state.hidden.filter((n) => !state.oppDecks.includes(n) && !state.myDecks.includes(n));
   adoptCustom();
   save(); resetForm(); render(); renderMenu();
+  alert(`読み込みました(追加 ${added} 戦・更新 ${updated} 戦)。端末にあった記録は消していません。`
+    + (state.seasons.length > 1 ? `\n表示中は「${season().name}」です。ほかのシーズンは設定の「表示中」から選べます。` : ''));
 });
 
 // 開きっぱなしだと古い版のまま使い続けてしまうので、起動時と画面に戻ってきたときに公開中の版を確かめる
