@@ -61,6 +61,12 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 #statusSub { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; }
 #last { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 #last .k { padding: 5px 10px 0; font-size: 11px; color: var(--muted); }
+.recent { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; }
+.recent .k { flex: none; color: var(--muted); }
+.marks { flex: 1; min-width: 0; display: flex; gap: 2px; }
+.mk { width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+.mk.w { background: var(--win); color: var(--on-win); }
+.mk.l { background: var(--lose); color: var(--on-lose); }
 
 /* レート表示 + グラフ */
 .hero { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 6px; }
@@ -94,17 +100,20 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 
 /* 履歴 */
 #history, #statsBody { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+#history { overflow: hidden; }
+.day { padding: 4px 10px; font-size: 11px; color: var(--muted); background: var(--bg); border-bottom: 1px solid var(--line); }
 #statsBody { padding: 4px 12px; }
 #statsBody details { border-top: 1px solid var(--line); }
 #statsBody summary { padding: 10px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
 #statsBody tr:last-child td { border-bottom: 0; }
 .row {
-  display: grid; grid-template-columns: 28px 24px 22px 46px minmax(0, 1fr) auto auto; align-items: center; gap: 6px;
-  width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left;
+  display: grid; grid-template-columns: 34px 24px 22px 46px minmax(0, 1fr) auto auto; align-items: center; gap: 6px;
+  width: 100%; min-height: 42px; padding: 0 10px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left;
 }
 .row:last-child { border-bottom: 0; }
 .row.editing { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-.row .no { color: var(--muted); font-size: 11px; }
+.row .no { color: var(--muted); font-size: 11px; line-height: 1.25; }
+.row .no small { display: block; font-size: 10px; }
 .badge { display: grid; place-items: center; height: 22px; border-radius: 6px; font-size: 12px; font-weight: 700; }
 .badge.w { background: var(--win); color: var(--on-win); }
 .badge.l { background: var(--lose); color: var(--on-lose); }
@@ -128,6 +137,13 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .decksIn { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
 .decks .k { font-size: 12px; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.myRow { display: flex; align-items: center; gap: 8px; }
+#myBtn { flex: 0 1 auto; min-width: 0; }
+#deckRegBtn {
+  flex: none; margin-left: auto; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px;
+  background: var(--panel); color: var(--accent); font-size: 13px;
+}
+.addRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 8px; }
 .chip {
   flex: none; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel);
   white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis;
@@ -164,7 +180,7 @@ dialog h2 { font-size: 14px; margin: 18px 0 8px; }
 dialog h2:first-child { margin-top: 0; }
 dialog p { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
 .fld { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
-.fld input, .fld select, #nameInput {
+.fld input, .fld select, .addRow input, #nameInput {
   height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text);
   font-size: 16px; width: 100%; min-width: 0;
 }
@@ -214,6 +230,7 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
       <span id="rateDelta" class="num"></span>
       <span id="statusSub" class="num"></span>
     </div>
+    <div class="recent" id="recent"></div>
     <div id="warn" hidden>この端末では保存できません(プライベートブラウズ中の可能性があります)</div>
   </section>
   <section id="last" hidden></section>
@@ -225,8 +242,13 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
         <button type="button" id="editDelete" class="danger">削除</button>
         <button type="button" id="editCancel">やめる</button>
       </div>
-      <span class="k">自分のデッキ</span><div class="chips" id="myChips"></div>
-      <span class="k">相手のデッキ</span><div class="chips" id="oppChips"></div>
+      <div class="myRow">
+        <span class="k">自分</span>
+        <button type="button" id="myBtn" class="chip" aria-expanded="false"></button>
+        <button type="button" id="deckRegBtn">デッキリスト登録</button>
+      </div>
+      <div class="chips" id="myChips" hidden></div>
+      <span class="k">相手のデッキ(最近よく当たる順)</span><div class="chips" id="oppChips"></div>
     </div></div>
     <div class="segRow">
       <div class="seg"><span class="k">コイン</span>
@@ -252,6 +274,7 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
 </div>
 
 <dialog id="menuDlg"><div id="menuBody"></div></dialog>
+<dialog id="deckDlg"><div id="deckBody"></div></dialog>
 <dialog id="nameDlg">
   <form method="dialog">
     <h2 id="nameTitle"></h2>
@@ -291,6 +314,9 @@ const fmt = (n) => String(round2(n));
 const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n));
 const deltaClass = (n) => (n > 0 ? 'up' : n < 0 ? 'down' : 'flat');
 const pct = (c) => (c.n ? Math.round((c.w / c.n) * 100) + '%' : '–');
+const p2 = (n) => String(n).padStart(2, '0');
+const fmtTime = (ts) => { const d = new Date(ts); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const fmtDay = (ts) => { const d = new Date(ts); return `${d.getMonth() + 1}/${d.getDate()}(${'日月火水木金土'[d.getDay()]})`; };
 
 // ---------- 状態 ----------
 function newSeason(name, startRate = 1500) {
@@ -339,6 +365,7 @@ function save() {
 let state = load();
 let form = { my: state.lastMy, opp: '', coin: null, first: null };
 let turnTouched = false;
+let myOpen = false;
 let editingId = null;
 let chartPts = [];
 let chartScale = null;
@@ -369,8 +396,10 @@ function analyze(se) {
     streak++;
   }
   const coinKnown = se.matches.filter((m) => m.coin != null);
+  const marks = se.matches.slice(-10).map((m) => m.win);
   return {
     rows, rate: prev, peak, low, lastDelta, streak, streakWin, best,
+    recent: { marks, n: marks.length, w: marks.filter(Boolean).length },
     all: cnt(() => true), first: cnt((m) => m.first === true), second: cnt((m) => m.first === false),
     coin: { n: coinKnown.length, w: coinKnown.filter((m) => m.coin).length },
   };
@@ -399,6 +428,12 @@ function render() {
   if (a.streak >= 2) sub.push(a.streak + (a.streakWin ? '連勝中' : '連敗中'));
   $('#statusSub').textContent = sub.join(' ・ ');
   $('#heroSub').textContent = `最高 ${fmt(a.peak)} ・ 最低 ${fmt(a.low)}`;
+  // 直近10戦は古い順に左から並べる
+  $('#recent').replaceChildren(
+    h('span', { class: 'k' }, '直近10戦'),
+    h('span', { class: 'marks' }, a.recent.marks.map((w) => h('span', { class: 'mk ' + (w ? 'w' : 'l') }, w ? '○' : '×'))),
+    h('span', { class: 'num' }, a.recent.n ? `${a.recent.w}勝${a.recent.n - a.recent.w}敗` : '–'),
+  );
 
   const tile = (k, v, s) => h('div', { class: 'tile' }, h('div', { class: 'k' }, k), h('div', { class: 'v num' }, v), h('div', { class: 's num' }, s));
   const wl = (c) => `${c.w}勝${c.n - c.w}敗`;
@@ -417,7 +452,7 @@ function render() {
 
 function matchRow({ m, n, delta }) {
   return h('button', { type: 'button', class: 'row' + (m.id === editingId ? ' editing' : ''), onclick: () => startEdit(m.id), 'aria-label': `${n}戦目を編集` },
-    h('span', { class: 'no num' }, '#' + n),
+    h('span', { class: 'no num' }, '#' + n, h('small', {}, fmtTime(m.ts))),
     h('span', { class: 'badge ' + (m.win ? 'w' : 'l') }, m.win ? '勝' : '負'),
     h('span', { class: 'turn' }, m.first == null ? '' : m.first ? '先' : '後'),
     h('span', { class: 'coin' }, m.coin == null ? '' : 'コイン' + (m.coin ? '○' : '×')),
@@ -438,7 +473,14 @@ function renderHistory(a) {
     box.replaceChildren(h('div', { class: 'empty' }, 'まだ記録がありません'));
     return;
   }
-  box.replaceChildren(...a.rows.slice().reverse().map(matchRow));
+  const items = [];
+  let day = null;
+  for (const r of a.rows.slice().reverse()) {
+    const d = fmtDay(r.m.ts);
+    if (d !== day) { day = d; items.push(h('div', { class: 'day num' }, d)); }
+    items.push(matchRow(r));
+  }
+  box.replaceChildren(...items);
 }
 
 function renderStats(a, se) {
@@ -448,12 +490,15 @@ function renderStats(a, se) {
     h('summary', {}, `${title} (${groups.length})`),
     groups.length
       ? h('table', {},
-          h('tr', {}, h('th', {}, 'デッキ'), h('th', {}, '試合'), h('th', {}, '勝-負'), h('th', {}, '勝率')),
-          groups.map((g) => h('tr', {}, h('td', {}, g.name), h('td', { class: 'num' }, g.n), h('td', { class: 'num' }, `${g.w}-${g.n - g.w}`), h('td', { class: 'num' }, pct(g)))))
+          h('tr', {}, h('th', {}, 'デッキ'), h('th', {}, '試合'), h('th', {}, '割合'), h('th', {}, '勝-負'), h('th', {}, '勝率')),
+          groups.map((g) => h('tr', {}, h('td', {}, g.name), h('td', { class: 'num' }, g.n),
+            h('td', { class: 'num' }, Math.round((g.n / se.matches.length) * 100) + '%'),
+            h('td', { class: 'num' }, `${g.w}-${g.n - g.w}`), h('td', { class: 'num' }, pct(g)))))
       : h('p', { class: 'empty' }, 'まだ記録がありません'));
   const kv = (k, v) => h('tr', {}, h('td', {}, k), h('td', { class: 'num' }, v));
   box.replaceChildren(
     h('table', {},
+      kv('直近10戦', a.recent.n ? `${a.recent.w}勝${a.recent.n - a.recent.w}敗 (${pct(a.recent)})` : '–'),
       kv('現在 / 開始レート', `${fmt(a.rate)} / ${fmt(se.startRate)} (${signed(round2(a.rate - se.startRate))})`),
       kv('最長連勝', a.best + '連勝'),
     ),
@@ -470,22 +515,32 @@ function showTab(name) {
 
 function renderEntry() {
   const chip = (name, selected, onclick) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(selected), onclick }, name);
-  const addChip = (onclick) => h('button', { type: 'button', class: 'chip add', onclick }, '＋ 追加');
+  const hint = (list) => (list.length ? [] : [h('span', { class: 'k' }, '「デッキリスト登録」から追加してください')]);
 
-  // 選択中のデッキが整理で消されていても編集中は表示する
+  // 自分のデッキは滅多に変わらないので普段は1行に畳み、変えるときだけ開く
+  // (選択中のデッキがリストから外されていても編集中は表示する)
   const my = state.myDecks.includes(form.my) || !form.my ? state.myDecks : [form.my, ...state.myDecks];
+  $('#myBtn').textContent = (form.my || '未選択') + ' ▾';
+  $('#myBtn').setAttribute('aria-expanded', String(myOpen));
+  $('#myChips').hidden = !myOpen;
   $('#myChips').replaceChildren(
-    ...my.map((n) => chip(n, form.my === n, () => { form.my = form.my === n ? '' : n; renderEntry(); })),
-    addChip(() => addDeck('my')),
+    ...my.map((n) => chip(n, form.my === n, () => { form.my = n; myOpen = false; renderEntry(); })),
+    ...hint(my),
   );
 
-  const freq = new Map();
-  for (const s of state.seasons) for (const m of s.matches) if (m.opp) freq.set(m.opp, (freq.get(m.opp) || 0) + 1);
+  // 相手のデッキは流行に合わせ、直近30戦で多く当たった順(同数なら通算の多い順)に並べる
+  const count = (matches) => {
+    const c = new Map();
+    for (const m of matches) if (m.opp) c.set(m.opp, (c.get(m.opp) || 0) + 1);
+    return c;
+  };
+  const recent = count(season().matches.slice(-30));
+  const total = count(state.seasons.flatMap((s) => s.matches));
   const opp = (state.oppDecks.includes(form.opp) || !form.opp ? state.oppDecks : [form.opp, ...state.oppDecks])
-    .slice().sort((x, y) => (freq.get(y) || 0) - (freq.get(x) || 0));
+    .slice().sort((x, y) => (recent.get(y) || 0) - (recent.get(x) || 0) || (total.get(y) || 0) - (total.get(x) || 0));
   $('#oppChips').replaceChildren(
     ...opp.map((n) => chip(n, form.opp === n, () => { form.opp = form.opp === n ? '' : n; renderEntry(); })),
-    addChip(() => addDeck('opp')),
+    ...hint(opp),
   );
 
   for (const b of $('#coinSeg').children) b.setAttribute('aria-pressed', String(form.coin === (b.dataset.v === '1')));
@@ -494,7 +549,7 @@ function renderEntry() {
   const se = season();
   const idx = se.matches.findIndex((m) => m.id === editingId);
   $('#editBar').hidden = idx < 0;
-  if (idx >= 0) $('#editLabel').textContent = `#${idx + 1} を編集中`;
+  if (idx >= 0) $('#editLabel').textContent = `#${idx + 1} (${fmtDay(se.matches[idx].ts)} ${fmtTime(se.matches[idx].ts)}) を編集中`;
   $('#winBtn').classList.toggle('cur', idx >= 0 && se.matches[idx].win);
   $('#loseBtn').classList.toggle('cur', idx >= 0 && !se.matches[idx].win);
   $('#winBtn').textContent = idx >= 0 ? '勝ちで保存' : '勝ち';
@@ -576,6 +631,7 @@ function parseRate(raw) {
 function resetForm() {
   editingId = null;
   turnTouched = false;
+  myOpen = false;
   form = { my: state.lastMy, opp: '', coin: null, first: null };
   $('#rate').value = '';
   $('#rate').classList.remove('bad');
@@ -622,15 +678,50 @@ function askName(title) {
     $('#nameInput').focus();
   });
 }
-async function addDeck(kind) {
-  const name = await askName(kind === 'my' ? '自分のデッキを追加' : '相手のデッキを追加');
-  if (!name) return;
-  const list = kind === 'my' ? state.myDecks : state.oppDecks;
-  if (!list.includes(name)) list.push(name);
-  form[kind] = name;
-  save();
-  renderEntry();
+
+// ---------- デッキリスト登録シート ----------
+function renderDeckDlg(focusKind) {
+  const inputs = {};
+  const block = (kind, title) => {
+    const list = kind === 'my' ? state.myDecks : state.oppDecks;
+    const input = inputs[kind] = h('input', { type: 'text', maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'デッキ名', 'aria-label': title + 'の名前' });
+    return [
+      h('h2', {}, title),
+      h('form', { class: 'addRow', onsubmit: (e) => {
+        e.preventDefault();
+        const name = input.value.trim();
+        if (!name) return;
+        if (!list.includes(name)) list.push(name);
+        if (kind === 'my' && !form.my && !editingId) form.my = name;
+        save(); renderEntry(); renderDeckDlg(kind);
+      } }, input, h('button', { class: 'btn primary' }, '追加')),
+      h('div', { class: 'wrapChips' },
+        list.length ? list.map((n) => h('button', {
+          type: 'button', class: 'chip', 'aria-label': n + ' をリストから外す',
+          onclick: () => {
+            list.splice(list.indexOf(n), 1);
+            if (form[kind] === n && !editingId) form[kind] = '';
+            if (kind === 'my' && state.lastMy === n) state.lastMy = '';
+            save(); renderEntry(); renderDeckDlg();
+          },
+        }, n + ' ×')) : h('p', {}, '(未登録)')),
+    ];
+  };
+  $('#deckBody').replaceChildren(
+    ...block('opp', '対戦相手のデッキ'),
+    ...block('my', '自分のデッキ'),
+    h('p', {}, '登録したデッキが入力画面の選択肢になります。名前をタップするとリストから外れます(過去の対戦記録は変わりません)。'),
+    h('div', { class: 'btnRow' }, h('button', { type: 'button', class: 'btn', onclick: () => $('#deckDlg').close() }, '閉じる')),
+  );
+  if (focusKind) inputs[focusKind].focus();
 }
+function openDeckDlg() {
+  renderDeckDlg();
+  $('#deckDlg').showModal();
+  $('#deckDlg').scrollTop = 0;
+}
+$('#deckRegBtn').addEventListener('click', openDeckDlg);
+$('#myBtn').addEventListener('click', () => { myOpen = !myOpen; renderEntry(); });
 
 $('#coinSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -680,17 +771,6 @@ for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('c
 // ---------- シーズン・設定シート ----------
 function renderMenu() {
   const se = season();
-  const deckChips = (list, kind) => h('div', { class: 'wrapChips' },
-    list.length ? list.map((n) => h('button', {
-      type: 'button', class: 'chip', 'aria-label': n + ' を一覧から外す',
-      onclick: () => {
-        list.splice(list.indexOf(n), 1);
-        if (form[kind] === n && !editingId) form[kind] = '';
-        if (kind === 'my' && state.lastMy === n) state.lastMy = '';
-        save(); renderEntry(); renderMenu();
-      },
-    }, n + ' ×')) : h('p', {}, '(なし)'));
-
   $('#menuBody').replaceChildren(
     h('h2', {}, 'シーズン'),
     h('label', { class: 'fld' }, '表示中',
@@ -720,10 +800,8 @@ function renderMenu() {
         save(); resetForm(); render(); renderMenu();
       } }, 'このシーズンを削除')),
 
-    h('h2', {}, 'デッキ名の整理'),
-    h('p', {}, 'タップすると選択肢から外れます(過去の対戦記録は変わりません)。'),
-    h('p', {}, '自分'), deckChips(state.myDecks, 'my'),
-    h('p', {}, '相手'), deckChips(state.oppDecks, 'opp'),
+    h('h2', {}, 'デッキ'),
+    h('div', { class: 'btnRow' }, h('button', { type: 'button', class: 'btn', onclick: openDeckDlg }, 'デッキリスト登録')),
 
     h('h2', {}, 'バックアップ'),
     h('p', {}, '記録はこの端末のブラウザ内だけに保存されます。ブラウザのデータ消去で失われるため、定期的な書き出しをおすすめします。'),
