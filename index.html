@@ -304,7 +304,7 @@ th:first-child, td:first-child { text-align: left; white-space: normal; word-bre
         <button type="button" id="editCancel">やめる</button>
       </div>
       <div class="myRow">
-        <span class="k">相手(よく当たる順)</span>
+        <span class="k">相手(選ばなければ不明)</span>
         <button type="button" id="myBtn" class="chip" aria-haspopup="dialog"></button>
       </div>
       <div class="grid3" id="oppChips"></div>
@@ -403,7 +403,8 @@ function isValidState(d) {
 }
 function normalize(d) {
   const ren = (n) => RENAMES[n] || n;
-  const names = (v) => (Array.isArray(v) ? [...new Set(v.map(String).map(ren))] : []);
+  // 「不明」という名前のデッキは持たない(相手を選ばずに記録したものが不明)
+  const names = (v) => (Array.isArray(v) ? [...new Set(v.map(String).map(ren))].filter((n) => n !== UNKNOWN) : []);
   d.myDecks = names(d.myDecks);
   d.oppDecks = names(d.oppDecks);
   d.lastMy = typeof d.lastMy === 'string' ? ren(d.lastMy) : '';
@@ -428,7 +429,7 @@ function normalize(d) {
       return {
         id, ts: num(m.ts) || Date.now(), win: m.win === true || m.win === 1 || m.win === 'true',
         coin: typeof m.coin === 'boolean' ? m.coin : null, first: typeof m.first === 'boolean' ? m.first : null,
-        my: ren(String(m.my || '')), opp: ren(String(m.opp || '')), rate: num(m.rate),
+        my: ren(String(m.my || '')), opp: ren(String(m.opp || '')).replace(/^不明$/, ''), rate: num(m.rate),
         delta: num(m.delta) == null ? null : Math.abs(num(m.delta)),
       };
     });
@@ -456,7 +457,9 @@ function save() {
   }
 }
 
-const VERSION = 'v22 (2026-12-19)';
+const VERSION = 'v23 (2026-12-19)';
+// 相手のデッキを選ばずに記録した試合の表示名(「不明」と入力した場合も同じ扱いにする)
+const UNKNOWN = '不明';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
 const DEFAULT_STEP = 1000;
 
@@ -485,7 +488,7 @@ const PRESET_DECKS = [
   ['ヤミー', 'やみー'], ['ユベル', 'ゆべる'], ['妖仙獣', 'ようせんじゅう'],
   ['ライゼオル', 'らいぜおる'], ['烙印', 'らくいん'], ['ラビュリンス', 'らびゅりんす'], ['リジェネシス', 'りじぇねしす'], ['六花', 'りっか'],
   ['神碑', 'るーん', 'しんぴ'], ['霊使い', 'れいつかい'], ['R-ACE', 'れすきゅーえーす', 'あーるえーす'], ['列車', 'れっしゃ'], ['真紅眼', 'れっどあいず'],
-  ['その他', '~そのた'], ['不明', '~ふめい'],
+  ['その他', '~そのた'],
 ];
 // 以前の版で使っていた略称 → 正式名。保存済みの記録・登録・設定は、読み込むたびにこの表で正式名へ直す
 const RENAMES = {
@@ -687,7 +690,7 @@ function analyze(se) {
 function groupBy(matches, key) {
   const map = new Map();
   for (const m of matches) {
-    const k = m[key] || '(未入力)';
+    const k = m[key] || (key === 'opp' ? UNKNOWN : '(未入力)');
     const c = map.get(k) || { name: k, n: 0, w: 0 };
     c.n++; if (m.win) c.w++;
     map.set(k, c);
@@ -746,7 +749,7 @@ function matchRow({ m, n, delta, rate, est }) {
     h('span', { class: 'badge ' + (m.win ? 'w' : 'l') }, m.win ? '勝' : '負'),
     h('span', { class: 'turn' }, m.first == null ? '' : m.first ? '先' : '後'),
     h('span', { class: 'coin' }, m.coin == null ? '' : 'コイン' + (m.coin ? '○' : '×')),
-    h('span', { class: 'deck' }, m.opp || '–', m.my ? h('small', {}, ' ／ ' + m.my) : null),
+    h('span', { class: 'deck' }, m.opp || UNKNOWN, m.my ? h('small', {}, ' ／ ' + m.my) : null),
     h('span', { class: 'rate num' }, fmtRate(rate, est)),
     h('span', { class: 'delta num ' + deltaClass(delta) }, fmtDelta(delta, est)),
   );
@@ -1118,6 +1121,11 @@ function renderDecks() {
       deckAdd ? null : h('button', { type: 'button', class: 'btn' + (deckEdit ? ' primary' : ''), onclick: () => { deckEdit = !deckEdit; renderDecks(); } },
         deckEdit ? '整理を終わる' : '不要なデッキを消す')),
     deckAdd ? deckAddCard((name, rows) => {
+      if (kind === 'opp' && name === UNKNOWN) {
+        deckAddNote = '「不明」は足さなくて大丈夫です。相手を選ばずに記録すると不明になります。';
+        renderDecks();
+        return;
+      }
       if (!list.includes(name)) list.push(name);
       adoptCustom();
       state.hidden = state.hidden.filter((x) => x !== name);
@@ -1167,6 +1175,7 @@ function openPicker(kind) {
   const choose = (name) => {
     // 相手のデッキは選んだだけでは登録しない(登録は「デッキ登録」で自分が選んだものだけにする)。
     // ただし一覧にない名前は、登録しておかないと次から選べないので登録する
+    if (kind === 'opp' && name === UNKNOWN) name = '';
     if (name && !list.includes(name) && (kind === 'my' || !YOMI.has(name))) list.push(name);
     adoptCustom();
     state.hidden = state.hidden.filter((x) => x !== name);
@@ -1197,7 +1206,7 @@ function openPicker(kind) {
       if (rows.length) state.yomi[name] = rows;
       choose(name);
     }, { id: 'pickAdd' }),
-    h('div', { class: 'btnRow' }, h('button', { type: 'button', class: 'btn', onclick: () => choose('') }, '選択なしにする')),
+    h('div', { class: 'btnRow' }, h('button', { type: 'button', class: 'btn', onclick: () => choose('') }, kind === 'opp' ? '不明(選ばない)にする' : '選択なしにする')),
   );
   dlg.showModal();
   dlg.scrollTop = 0;
