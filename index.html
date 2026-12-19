@@ -538,7 +538,7 @@ function save() {
   }
 }
 
-const VERSION = 'v29 (2026-12-19)';
+const VERSION = 'v30 (2026-12-19)';
 // 相手のデッキを選ばずに記録した試合の表示名(「不明」と入力した場合も同じ扱いにする)
 const UNKNOWN = '不明';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
@@ -775,7 +775,9 @@ function groupBy(matches, key) {
     if (side) { side.n++; if (m.win) side.w++; }
     map.set(k, c);
   }
-  return [...map.values()].sort((a, b) => b.n - a.n);
+  // 試合数の多い順。ただし「不明」(未入力)は、どれだけ多くても一番下に置く
+  const blank = (g) => (g.name === UNKNOWN || g.name === '(未入力)' ? 1 : 0);
+  return [...map.values()].sort((a, b) => blank(a) - blank(b) || b.n - a.n);
 }
 
 // ---------- 描画 ----------
@@ -882,13 +884,17 @@ function renderHistory(a) {
 }
 
 // 対戦相手のデッキの割合を示す円グラフ(ドーナツ)。色で見分けられるのは6個程度までなので、
-// 多い順に5個を出し、残りは「その他」にまとめる(全デッキの内訳は下の「相手デッキ別」にある)。
+// デッキは多い順に5個を出し、残りは「その他」にまとめる(全デッキの内訳は下の「相手デッキ別」にある)。
 // 項目か凡例をタップすると、その項目だけを強調して中央に内訳を出す
 function pieCard(groups, total) {
   if (!total) return null;
-  const rest = groups.slice(5);
-  const items = groups.slice(0, 5).map((g) => ({ name: g.name, n: g.n }));
+  // 「不明」は多くても先頭に出さず、「その他」の後ろ(最後)に置く
+  const named = groups.filter((g) => g.name !== UNKNOWN);
+  const unknown = groups.find((g) => g.name === UNKNOWN);
+  const rest = named.slice(5);
+  const items = named.slice(0, 5).map((g) => ({ name: g.name, n: g.n }));
   if (rest.length) items.push({ name: `その他 (${rest.length}種類)`, n: rest.reduce((s, g) => s + g.n, 0), other: true });
+  if (unknown) items.push({ name: unknown.name, n: unknown.n });
   let hue = 0;
   for (const it of items) it.color = it.other ? 'var(--pie-other)' : it.name === UNKNOWN ? 'var(--pie-unknown)' : `var(--pie-${++hue})`;
   if (!items.some((it) => it.name === pieSel)) pieSel = '';
