@@ -505,7 +505,7 @@ function save() {
   }
 }
 
-const VERSION = 'v25 (2026-12-19)';
+const VERSION = 'v26 (2026-12-19)';
 // 相手のデッキを選ばずに記録した試合の表示名(「不明」と入力した場合も同じ扱いにする)
 const UNKNOWN = '不明';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
@@ -766,7 +766,8 @@ function render() {
   const facts = [['今日', a.today.n ? wl(a.today) : 'まだ0戦']];
   if (a.today.n) facts.push(['増減', fmtDelta(a.today.delta, a.rateEst), deltaClass(Math.round(a.today.delta))]);
   if (a.streak >= 2) facts.push([a.streakWin ? '連勝' : '連敗', a.streak + (a.streakWin ? '連勝中' : '連敗中')]);
-  if (a.pending) facts.push(['未確認', a.pending + '戦ぶん']);
+  // 実際のレートを入れておらず、概算で進めている試合の数
+  if (a.pending) facts.push(['実レート未入力', a.pending + '戦']);
   fill('#statusSub', facts.map(([k, v, cls]) => h('span', { class: 'fact' }, h('span', { class: 'cap' }, k), h('b', { class: cls || '' }, v))));
   $('#heroSub').textContent = `最高 ${fmt(a.peak)} ・ 最低 ${fmt(a.low)}`;
   // 直近10戦は古い順に左から並べる
