@@ -124,7 +124,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .day { padding: 4px 10px; font-size: 12px; color: var(--text); background: var(--bg); border-bottom: 1px solid var(--line); }
 #statsBody { padding: 4px 12px; }
 #statsBody details { border-top: 1px solid var(--line); }
-#statsBody summary { padding: 10px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
+#statsBody summary, #deckBody summary { padding: 10px 0; font-size: 13px; font-weight: 600; cursor: pointer; }
 #statsBody tr:last-child td { border-bottom: 0; }
 .row {
   display: grid; grid-template-columns: 34px 24px 22px 46px minmax(0, 1fr) auto auto; align-items: center; gap: 6px;
@@ -399,7 +399,29 @@ function save() {
   }
 }
 
+// よくあるデッキタイプの一覧。「デッキ登録」タブでタップして登録・解除できる。
+// 名前の追加・削除・並べ替えはこの配列を書き換えるだけでよい(先頭のグループは初回に相手リストへ登録される)
+const PRESET_DECKS = [
+  ['近年の環境デッキ', ['スネアイ', '炎王', '天盃龍', 'ユベル', 'ティアラ', 'クシャ', 'ピュアリィ', 'ラビュ', '神碑', '烙印', '粛声',
+    'センチュリオン', 'R-ACE', 'ホルス', '白き森', 'アザミナ', 'デモンスミス', '原石', 'メメント', 'ライゼオル', 'M∀LICE', '青眼',
+    'ジェムナイト', '千年', 'ドラゴンテイル', 'ヤミー', 'K9', '巳剣', 'アルトメギア', 'リジェネシス', 'VS', '御巫', 'マナドゥム',
+    'スプライト', 'ビーステッド']],
+  ['定番・中堅', ['斬機', 'エルドリッチ', 'ふわん', '相剣', '天威', '鉄獣', '電脳堺', 'ドライトロン', '十二獣', '幻影', 'オルフェ',
+    'サンドラ', '閃刀姫', 'サラマン', 'イグニスター', 'コードトーカー', 'エクソシスター', 'マシンナーズ', '蟲惑魔', '六花', '氷水',
+    '海皇', 'アダマシア', '恐竜', 'インフェルノイド', 'シャドール', '召喚獣', 'セフィラ', '魔術師', '未界域', 'ドラゴンリンク',
+    'ドラメ', 'プランキッズ', 'パンク', 'LL', '不知火', 'アンデット', 'マドルチェ', '代行天使', '魔弾', '列車', '銀河', 'オノマト',
+    '彼岸', '妖仙獣', 'ヌメロン']],
+  ['ファンデッキ・古参テーマ', ['HERO', 'ブラマジ', 'レッドアイズ', 'サイバー', 'エクゾディア', '霊使い', '壊獣']],
+  ['分類用', ['メタビート', 'その他', '不明']],
+];
+
 let state = load();
+// 初回だけ、先頭グループを相手リストに入れておく(以後は利用者の編集を優先し、再追加しない)
+if (!state.presetDone) {
+  for (const n of PRESET_DECKS[0][1]) if (!state.oppDecks.includes(n)) state.oppDecks.push(n);
+  state.presetDone = true;
+}
+const catalogOpen = { opp: true, my: false };
 let form = { my: state.lastMy, opp: '', coin: null, first: null };
 let turnTouched = false;
 let myOpen = false;
@@ -916,6 +938,35 @@ function renderDecks(focusKind) {
             save(); oppOrder = null; renderEntry(); renderDecks();
           },
         }, n + ' ×')) : h('p', {}, '(未登録)')),
+      list.length > 1 ? h('div', { class: 'btnRow' }, h('button', { type: 'button', class: 'btn danger', onclick: () => {
+        if (!confirm(`${title}のリスト ${list.length} 件をすべて外しますか?(過去の対戦記録は変わりません)`)) return;
+        list.length = 0;
+        if (!editingId) form[kind] = '';
+        if (kind === 'my') state.lastMy = '';
+        save(); oppOrder = null; renderEntry(); renderDecks();
+      } }, 'すべて外す')) : null,
+      h('details', { open: catalogOpen[kind], ontoggle: (e) => { catalogOpen[kind] = e.target.open; } },
+        h('summary', {}, 'よくあるデッキから選ぶ(タップで登録・解除)'),
+        PRESET_DECKS.map(([group, names]) => [
+          h('p', {}, group),
+          h('div', { class: 'wrapChips' }, names.map((n) => h('button', {
+            type: 'button', class: 'chip', 'aria-pressed': String(list.includes(n)),
+            onclick: () => {
+              const i = list.indexOf(n);
+              if (i >= 0) {
+                list.splice(i, 1);
+                if (form[kind] === n && !editingId) form[kind] = '';
+                if (kind === 'my' && state.lastMy === n) state.lastMy = '';
+                oppOrder = null;
+              } else {
+                list.push(n);
+                if (kind === 'opp' && oppOrder) oppOrder.push(n);
+                if (kind === 'my' && !form.my && !editingId) form.my = n;
+              }
+              save(); renderEntry(); renderDecks();
+            },
+          }, n))),
+        ])),
     ];
   };
   $('#deckBody').replaceChildren(
