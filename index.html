@@ -181,6 +181,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 }
 .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 700; }
 .chip.add { color: var(--muted); border-style: dashed; }
+.chip.del { border-style: dashed; border-color: var(--lose); color: var(--lose); }
 .segRow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .seg { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .seg > .k { flex: none; font-size: 12px; color: var(--muted); }
@@ -390,6 +391,7 @@ function normalize(d) {
   d.oppDecks = Array.isArray(d.oppDecks) ? d.oppDecks.map(String) : [];
   d.lastMy = typeof d.lastMy === 'string' ? d.lastMy : '';
   d.yomi = d.yomi && typeof d.yomi === 'object' && !Array.isArray(d.yomi) ? d.yomi : {};
+  d.hidden = Array.isArray(d.hidden) ? d.hidden.map(String) : [];
   if (!d.seasons.some((s) => s.id === d.seasonId)) d.seasonId = d.seasons[d.seasons.length - 1].id;
   // 手で編集したJSONも読めるよう、文字列の数値・真偽値は変換し、重複したidは振り直す
   const num = (v) => (v === null || v === '' || typeof v === 'boolean' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -423,7 +425,7 @@ function load() {
   // 読めなかったデータは、起動時の保存で上書きされる前に別キーへ退避する
   if (raw) try { localStorage.setItem(`${KEY}-broken-${Date.now()}`, raw); } catch (e) { /* 退避できなくても起動は続ける */ }
   const s = newSeason(defaultSeasonName());
-  return { v: 1, seasonId: s.id, seasons: [s], myDecks: [], oppDecks: [], lastMy: '', yomi: {} };
+  return { v: 1, seasonId: s.id, seasons: [s], myDecks: [], oppDecks: [], lastMy: '', yomi: {}, hidden: [] };
 }
 function save() {
   try {
@@ -434,7 +436,7 @@ function save() {
   }
 }
 
-const VERSION = 'v17 (2026-12-19)';
+const VERSION = 'v18 (2026-12-19)';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
 const DEFAULT_STEP = 1000;
 
@@ -474,16 +476,16 @@ const YOMI = new Map(PRESET_DECKS);
 const KANA_ROWS = [['あ', 'あいうえおぁぃぅぇぉゔ'], ['か', 'かきくけこがぎぐげご'], ['さ', 'さしすせそざじずぜぞ'], ['た', 'たちつてとだぢづでどっ'],
   ['な', 'なにぬねの'], ['は', 'はひふへほばびぶべぼぱぴぷぺぽ'], ['ま', 'まみむめも'], ['や', 'やゆよゃゅょ'], ['ら', 'らりるれろ'], ['わ', 'わをん']];
 const toHira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
-// 利用者が足したデッキは、入力された「よみ」があればそれで並べる。無ければカタカナをひらがなに直した
-// 名前そのもので並べる(漢字始まりは読みが分からないので「他」に入る)
-const yomiOf = (name) => YOMI.get(name) || state.yomi[name] || toHira(name);
-const setYomi = (name, raw) => { const y = toHira(raw.trim()); if (y && !YOMI.has(name)) state.yomi[name] = y; };
+// 読みは、利用者が入れた「よみ」を最優先にする(一覧のデッキの読みも各自で直せる)。次に一覧の読み、
+// どちらも無ければカタカナをひらがなに直した名前そのもので並べる(漢字始まりは「他」に入る)
+const yomiOf = (name) => state.yomi[name] || YOMI.get(name) || toHira(name);
+const setYomi = (name, raw) => { const y = toHira(raw.trim()); if (y) state.yomi[name] = y; };
 const yomiInput = () => h('input', { type: 'text', maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'よみ(任意)', 'aria-label': 'よみがな(任意)' });
 const rowOf = (name) => (KANA_ROWS.find(([, chars]) => chars.includes(yomiOf(name)[0])) || ['他'])[0];
 // 一覧のデッキと利用者が足したデッキを合わせ、50音の行ごとにまとめる
 const byYomi = (a, b) => yomiOf(a).localeCompare(yomiOf(b), 'ja');
 function deckRows(extra, skip) {
-  const names = [...new Set([...PRESET_DECKS.map(([n]) => n), ...extra])].filter((n) => !skip.includes(n)).sort(byYomi);
+  const names = [...new Set([...PRESET_DECKS.map(([n]) => n), ...extra])].filter((n) => !skip.includes(n) && !state.hidden.includes(n)).sort(byYomi);
   return [...KANA_ROWS.map(([r]) => r), '他'].map((r) => [r, names.filter((n) => rowOf(n) === r)]).filter(([, ns]) => ns.length);
 }
 // 行へ飛ぶバーと、行見出しつきのボタン一覧を作る
@@ -506,6 +508,7 @@ if (state.presetDone && !state.presetCleared && INITIAL_OPP.every((n) => state.o
 }
 state.presetCleared = true;
 let deckKind = 'opp';
+let deckEdit = false; // デッキ登録タブで「不要なデッキを消す」の最中か
 let form = { my: state.lastMy, opp: '', coin: null, first: null, delta: null };
 let turnTouched = false;
 let editingId = null;
@@ -742,6 +745,7 @@ function showTab(name) {
   $('#tabInput').hidden = name !== 'input';
   $('#tabStats').hidden = name !== 'stats';
   $('#tabDecks').hidden = name !== 'decks';
+  deckEdit = false;
   if (name === 'decks') renderDecks();
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
 }
@@ -761,7 +765,7 @@ function quickDecks() {
   });
   const reg = (n) => (state.oppDecks.includes(n) ? 1 : 0);
   const faced = [...stat.keys()].sort((x, y) => stat.get(y).n - stat.get(x).n || reg(y) - reg(x) || stat.get(y).last - stat.get(x).last);
-  return [...new Set([...faced, ...state.oppDecks.slice().reverse(), ...INITIAL_OPP])].slice(0, QUICK);
+  return [...new Set([...faced, ...state.oppDecks.slice().reverse(), ...INITIAL_OPP.filter((n) => !state.hidden.includes(n))])].slice(0, QUICK);
 }
 
 function renderEntry() {
@@ -1026,29 +1030,44 @@ function renderDecks() {
     }
     save(); renderEntry(); renderDecks();
   };
-  const cell = (n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(list.includes(n)), onclick: () => toggle(n) }, n);
+  // 整理中は、タップでそのデッキを一覧から消す(登録・解除は通常の状態で行う)
+  const cell = (n) => (deckEdit
+    ? h('button', { type: 'button', class: 'chip del', 'aria-label': n + ' を一覧から消す', onclick: () => hideDeck(n) }, n)
+    : h('button', { type: 'button', class: 'chip', 'aria-pressed': String(list.includes(n)), onclick: () => toggle(n) }, n));
   const kindBtn = (k, label) => h('button', { type: 'button', 'aria-pressed': String(kind === k), onclick: () => { deckKind = k; renderDecks(); } }, label);
   const input = h('input', { type: 'text', maxlength: 200, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'デッキ名', 'aria-label': '一覧にないデッキ名' });
   const yomi = yomiInput();
   const [jump, rows] = deckIndex(list, cell, 'deck-');
   fill('#deckBody',
     h('div', { class: 'seg' }, h('div', { class: 'opts' }, kindBtn('opp', '相手のデッキ'), kindBtn('my', '自分のデッキ'))),
-    h('p', {}, kind === 'opp'
-      ? `色付きが登録済み(${list.length}個)。登録したデッキは、入力画面の相手ボタンと「他のデッキ…」の先頭に出ます。`
-      : `色付きが登録済み(${list.length}個)。登録したデッキは、入力画面の「自分」の選択肢の先頭に出ます。`),
+    h('p', {}, deckEdit ? '消したいデッキをタップしてください(赤い枠のものが消せます)。消したデッキは一番下から戻せます。'
+      : kind === 'opp'
+        ? `色付きが登録済み(${list.length}個)。登録したデッキは、入力画面の相手ボタンと「他のデッキ…」の先頭に出ます。`
+        : `色付きが登録済み(${list.length}個)。登録したデッキは、入力画面の「自分」の選択肢の先頭に出ます。`),
+    h('div', { class: 'btnRow', style: 'margin-bottom:8px' },
+      h('button', { type: 'button', class: 'btn' + (deckEdit ? ' primary' : ''), onclick: () => { deckEdit = !deckEdit; renderDecks(); } },
+        deckEdit ? '整理を終わる' : '不要なデッキを消す')),
     jump, rows,
+    deckEdit && state.hidden.length ? [
+      h('p', { class: 'rowHead' }, `消したデッキ(${state.hidden.length}個・タップで戻す)`),
+      h('div', { class: 'grid3' }, state.hidden.slice().sort(byYomi).map((n) => h('button', {
+        type: 'button', class: 'chip', 'aria-label': n + ' を一覧に戻す',
+        onclick: () => { state.hidden = state.hidden.filter((x) => x !== n); save(); renderEntry(); renderDecks(); },
+      }, n))),
+    ] : [],
     h('p', { class: 'rowHead' }, '一覧にないデッキを足す'),
     h('form', { class: 'addRow', onsubmit: (e) => {
       e.preventDefault();
       const names = input.value.split(/[、,，\n]/).map((s) => s.trim().slice(0, 30)).filter(Boolean);
       if (!names.length) return;
       for (const name of names) if (!list.includes(name)) list.push(name);
+      state.hidden = state.hidden.filter((x) => !names.includes(x));
       // よみは1個だけ足すときに使う(登録済みの名前をもう一度足すと、よみだけ付け直せる)
       if (names.length === 1) setYomi(names[0], yomi.value);
       if (kind === 'my' && !form.my && !editingId) form.my = names[0];
       save(); renderEntry(); renderDecks();
     } }, input, yomi, h('button', { class: 'btn primary' }, '追加')),
-    h('p', {}, '漢字のデッキ名は、よみを入れると50音順の位置に並びます(空欄なら「他」に入ります)。'),
+    h('p', {}, '漢字のデッキ名は、よみを入れると50音順の位置に並びます(空欄なら「他」に入ります)。一覧にあるデッキ名を入れると、よみだけ直せます。'),
     h('div', { class: 'btnRow' },
       list.length ? h('button', { type: 'button', class: 'btn danger', onclick: () => {
         if (!confirm(`登録済みの ${list.length} 個をすべて外しますか?(過去の対戦記録は変わりません)`)) return;
@@ -1059,6 +1078,15 @@ function renderDecks() {
       } }, 'すべて外す') : null,
       h('button', { type: 'button', class: 'btn', onclick: () => showTab('input') }, '入力に戻る')),
   );
+}
+// デッキを一覧から消す。登録からも外し、入力画面の候補にも出さない(過去の対戦記録は変えない)
+function hideDeck(n) {
+  if (!state.hidden.includes(n)) state.hidden.push(n);
+  state.oppDecks = state.oppDecks.filter((x) => x !== n);
+  state.myDecks = state.myDecks.filter((x) => x !== n);
+  if (!editingId) { if (form.opp === n) form.opp = ''; if (form.my === n) form.my = ''; }
+  if (state.lastMy === n) state.lastMy = '';
+  save(); renderEntry(); renderDecks();
 }
 function openDecks() {
   if ($('#menuDlg').open) $('#menuDlg').close();
@@ -1073,6 +1101,7 @@ function openPicker(kind) {
     // 相手のデッキは選んだだけでは登録しない(登録は「デッキ登録」で自分が選んだものだけにする)。
     // ただし一覧にない名前は、登録しておかないと次から選べないので登録する
     if (name && !list.includes(name) && (kind === 'my' || !YOMI.has(name))) list.push(name);
+    state.hidden = state.hidden.filter((x) => x !== name);
     form[kind] = name;
     if (kind === 'my' && !editingId) state.lastMy = name;
     save();
