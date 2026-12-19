@@ -140,12 +140,19 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 #statsBody summary::before { content: '▸'; color: var(--muted); }
 #statsBody details[open] summary::before { content: '▾'; }
 #statsBody summary .cnt { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--muted); }
-/* デッキ別の1行: 名前と試合数(左)、勝率の棒(中)、勝率(右) */
-.drow { display: grid; grid-template-columns: minmax(0, 1fr) 76px 46px; column-gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+/* デッキ別の1行: 名前と試合数(左)、全体・先攻・後攻の勝率(右の3列) */
+.drow { display: grid; grid-template-columns: minmax(0, 1fr) 62px 62px 62px; column-gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.dhead { padding: 6px 0; font-size: 11.5px; color: var(--muted); }
+.dhead span + span { text-align: center; }
+.dmain { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .dname { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dmeta { grid-column: 1; font-size: 11.5px; color: var(--muted); }
-.dbar { grid-column: 2; grid-row: 1 / span 2; height: 8px; border-radius: 4px; }
-.dpct { grid-column: 3; grid-row: 1 / span 2; text-align: right; font-size: 15px; font-weight: 700; }
+.dmeta { font-size: 11.5px; color: var(--muted); }
+.dcell { display: flex; flex-direction: column; text-align: center; line-height: 1.25; }
+.dcell b { font-size: 14px; font-weight: 600; }
+.dcell.all b { font-size: 15px; font-weight: 800; }
+.dcell .dbar { height: 4px; margin: 2px 7px 3px; }
+.dcell small { font-size: 11px; color: var(--muted); }
+.dcell.none b { color: var(--muted); font-weight: 400; }
 .drow.few { opacity: .55; }
 /* 対戦1件の行: 左に勝敗、中央に相手のデッキ(上段)と補足(下段)、右にレートと増減 */
 .row {
@@ -505,7 +512,7 @@ function save() {
   }
 }
 
-const VERSION = 'v26 (2026-12-19)';
+const VERSION = 'v27 (2026-12-19)';
 // 相手のデッキを選ばずに記録した試合の表示名(「不明」と入力した場合も同じ扱いにする)
 const UNKNOWN = '不明';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
@@ -734,8 +741,11 @@ function groupBy(matches, key) {
   const map = new Map();
   for (const m of matches) {
     const k = m[key] || (key === 'opp' ? UNKNOWN : '(未入力)');
-    const c = map.get(k) || { name: k, n: 0, w: 0 };
+    const c = map.get(k) || { name: k, n: 0, w: 0, first: { n: 0, w: 0 }, second: { n: 0, w: 0 } };
     c.n++; if (m.win) c.w++;
+    // 先攻・後攻を記録した試合だけ、それぞれの勝敗にも数える
+    const side = m.first === true ? c.first : m.first === false ? c.second : null;
+    if (side) { side.n++; if (m.win) side.w++; }
     map.set(k, c);
   }
   return [...map.values()].sort((a, b) => b.n - a.n);
@@ -846,17 +856,23 @@ function renderStats(a, se) {
   $('#statsFilter').hidden = new Set(se.matches.map((m) => m.my)).size < 2;
   $('#statsFilter').replaceChildren(pick('', '全デッキ'), ...used.map((n) => pick(n, n)));
 
-  // デッキ別の勝率は、勝率の棒つきの一覧で出す。試合数が少ない行は、当てにしすぎないよう薄くする
+  // デッキ別の勝率は、全体・先攻・後攻を横に並べ、それぞれ勝率・棒・勝敗数を出す。
+  // 試合数が少ない行は、当てにしすぎないよう薄くする
+  const rateCell = (c, cls = '') => h('span', { class: `dcell num ${cls}${c.n ? '' : ' none'}` },
+    h('b', {}, pct(c)),
+    h('span', { class: 'dbar' }, c.n ? h('i', { style: `width:${Math.round((c.w / c.n) * 100)}%` }) : null),
+    h('small', {}, c.n ? wl(c) : '0戦'));
   const list = (key, title, groups, total) => h('details', {
     open: statsOpen.has(key), ontoggle: (e) => { if (e.target.open) statsOpen.add(key); else statsOpen.delete(key); },
   },
     h('summary', {}, title, h('span', { class: 'cnt num' }, groups.length + '種類')),
     groups.length
-      ? groups.map((g) => h('div', { class: 'drow' + (g.n < 3 ? ' few' : '') },
-          h('span', { class: 'dname' + (g.name === UNKNOWN ? ' unk' : '') }, g.name),
-          h('span', { class: 'dmeta num' }, `${g.n}戦 (${Math.round((g.n / total) * 100)}%) ・ ${wl(g)}`),
-          h('span', { class: 'dbar' }, h('i', { style: `width:${Math.round((g.w / g.n) * 100)}%` })),
-          h('span', { class: 'dpct num' }, pct(g))))
+      ? [h('div', { class: 'drow dhead' }, h('span', {}, 'デッキ'), h('span', {}, '全体'), h('span', {}, '先攻'), h('span', {}, '後攻')),
+          groups.map((g) => h('div', { class: 'drow' + (g.n < 3 ? ' few' : '') },
+            h('span', { class: 'dmain' },
+              h('span', { class: 'dname' + (g.name === UNKNOWN ? ' unk' : '') }, g.name),
+              h('span', { class: 'dmeta num' }, `${g.n}戦 (${Math.round((g.n / total) * 100)}%)`)),
+            rateCell(g, 'all'), rateCell(g.first), rateCell(g.second)))]
       : h('p', { class: 'empty' }, 'まだ記録がありません'));
   fill('#statsBody',
     h('div', { class: 'tiles t3' },
