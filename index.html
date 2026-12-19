@@ -161,7 +161,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 #myBtn { flex: 0 1 auto; min-width: 0; margin-left: auto; max-width: 70%; }
 /* デッキのボタンは3列の同じ幅に揃え、位置で覚えられるようにする */
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.grid3 .chip { width: 100%; max-width: none; height: 40px; padding: 0 4px; font-size: 13px; border-radius: 10px; }
+/* 正式名は長いものがあるので、入りきらない名前は2行に折り返す */
+.grid3 .chip { width: 100%; max-width: none; height: 40px; padding: 0 4px; font-size: 13px; line-height: 1.15; border-radius: 10px; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .pickHead { display: flex; align-items: center; gap: 8px; }
 .pickHead h2 { margin: 0; }
 #pickBody .grid3, #deckBody .grid3 { margin-bottom: 10px; }
@@ -401,14 +402,16 @@ function isValidState(d) {
     d.seasons.every((s) => s && typeof s.id === 'string' && Array.isArray(s.matches) && Number.isFinite(s.startRate));
 }
 function normalize(d) {
-  d.myDecks = Array.isArray(d.myDecks) ? d.myDecks.map(String) : [];
-  d.oppDecks = Array.isArray(d.oppDecks) ? d.oppDecks.map(String) : [];
-  d.lastMy = typeof d.lastMy === 'string' ? d.lastMy : '';
+  const ren = (n) => RENAMES[n] || n;
+  const names = (v) => (Array.isArray(v) ? [...new Set(v.map(String).map(ren))] : []);
+  d.myDecks = names(d.myDecks);
+  d.oppDecks = names(d.oppDecks);
+  d.lastMy = typeof d.lastMy === 'string' ? ren(d.lastMy) : '';
   // よみは「読みの配列」で持つ(以前の版は文字列1つだったので配列に直す)
   const yomi = d.yomi && typeof d.yomi === 'object' && !Array.isArray(d.yomi) ? d.yomi : {};
-  d.yomi = Object.fromEntries(Object.entries(yomi).map(([k, v]) => [k, [].concat(v).map(String).filter(Boolean)]).filter(([, v]) => v.length));
-  d.hidden = Array.isArray(d.hidden) ? d.hidden.map(String) : [];
-  d.custom = Array.isArray(d.custom) ? d.custom.map(String) : [];
+  d.yomi = Object.fromEntries(Object.entries(yomi).map(([k, v]) => [ren(k), [].concat(v).map(String).filter(Boolean)]).filter(([, v]) => v.length));
+  d.hidden = names(d.hidden);
+  d.custom = names(d.custom).filter((n) => !YOMI.has(n));
   if (!d.seasons.some((s) => s.id === d.seasonId)) d.seasonId = d.seasons[d.seasons.length - 1].id;
   // 手で編集したJSONも読めるよう、文字列の数値・真偽値は変換し、重複したidは振り直す
   const num = (v) => (v === null || v === '' || typeof v === 'boolean' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -425,7 +428,7 @@ function normalize(d) {
       return {
         id, ts: num(m.ts) || Date.now(), win: m.win === true || m.win === 1 || m.win === 'true',
         coin: typeof m.coin === 'boolean' ? m.coin : null, first: typeof m.first === 'boolean' ? m.first : null,
-        my: String(m.my || ''), opp: String(m.opp || ''), rate: num(m.rate),
+        my: ren(String(m.my || '')), opp: ren(String(m.opp || '')), rate: num(m.rate),
         delta: num(m.delta) == null ? null : Math.abs(num(m.delta)),
       };
     });
@@ -453,7 +456,7 @@ function save() {
   }
 }
 
-const VERSION = 'v21 (2026-12-19)';
+const VERSION = 'v22 (2026-12-19)';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
 const DEFAULT_STEP = 1000;
 
@@ -461,31 +464,39 @@ const DEFAULT_STEP = 1000;
 // デッキの追加・削除はこの配列を書き換えるだけでよい(読みが「~」で始まるものは末尾の「他」に入る)
 const PRESET_DECKS = [
   ['アザミナ', 'あざみな'], ['アダマシア', 'あだましあ'], ['アルトメギア', 'あるとめぎあ'], ['アンデット', 'あんでっと'],
-  ['イグニスター', 'いぐにすたー'], ['インフェルノイド', 'いんふぇるのいど'], ['エクソシスター', 'えくそしすたー'],
+  ['@イグニスター', 'いぐにすたー', 'あっといぐにすたー'], ['インフェルノイド', 'いんふぇるのいど'], ['エクソシスター', 'えくそしすたー'],
   ['エクゾディア', 'えくぞでぃあ'], ['LL', 'えるえる', 'りりかる'], ['エルドリッチ', 'えるどりっち'], ['炎王', 'えんおう'],
-  ['オノマト', 'おのまと'], ['オルフェ', 'おるふぇ'],
-  ['海皇', 'かいおう'], ['壊獣', 'かいじゅう'], ['恐竜', 'きょうりゅう'], ['銀河', 'ぎんが', 'ぎゃらくしー'], ['クシャ', 'くしゃ'],
-  ['K9', 'けーないん'], ['原石', 'げんせき'], ['幻影', 'げんえい', 'ふぁんとむ'], ['コードトーカー', 'こーどとーかー'], ['蟲惑魔', 'こわくま'],
-  ['サイバー', 'さいばー'], ['サラマン', 'さらまん'], ['斬機', 'ざんき'], ['サンドラ', 'さんどら'], ['ジェムナイト', 'じぇむないと'],
+  ['オノマト', 'おのまと'], ['オルフェゴール', 'おるふぇごーる'],
+  ['海皇水精鱗', 'かいおうまーめいる'], ['壊獣', 'かいじゅう'], ['恐竜', 'きょうりゅう'], ['銀河', 'ぎんが', 'ぎゃらくしー'], ['クシャトリラ', 'くしゃとりら'],
+  ['K9', 'けーないん'], ['原石', 'げんせき'], ['幻影騎士団', 'げんえいきしだん', 'ふぁんとむないつ'], ['コード・トーカー', 'こーどとーかー'], ['蟲惑魔', 'こわくま'],
+  ['サイバー・ドラゴン', 'さいばーどらごん'], ['転生炎獣', 'さらまんぐれいと', 'てんせいえんじゅう'], ['斬機', 'ざんき'], ['サンダー・ドラゴン', 'さんだーどらごん'], ['ジェムナイト', 'じぇむないと'],
   ['シャドール', 'しゃどーる'], ['十二獣', 'じゅうにしし'], ['粛声', 'しゅくせい'], ['召喚獣', 'しょうかんじゅう'],
-  ['不知火', 'しらぬい'], ['白き森', 'しろきもり'], ['スネアイ', 'すねあい'], ['スプライト', 'すぷらいと'],
+  ['不知火', 'しらぬい'], ['白き森', 'しろきもり'], ['スネークアイ', 'すねーくあい'], ['スプライト', 'すぷらいと'],
   ['セフィラ', 'せふぃら'], ['センチュリオン', 'せんちゅりおん'], ['閃刀姫', 'せんとうき'], ['千年', 'せんねん', 'みれにあむ'], ['相剣', 'そうけん'],
-  ['代行天使', 'だいこうてんし'], ['ティアラ', 'てぃあら'], ['デモンスミス', 'でもんすみす'], ['天威', 'てんい'],
-  ['電脳堺', 'でんのうかい'], ['天盃龍', 'てんぱいりゅう'], ['鉄獣', 'とらいぶりげーど', 'てつじゅう'], ['ドライトロン', 'どらいとろん'],
-  ['ドラゴンテイル', 'どらごんている'], ['ドラゴンリンク', 'どらごんりんく'], ['ドラメ', 'どらめ'],
+  ['代行天使', 'だいこうてんし'], ['ティアラメンツ', 'てぃあらめんつ'], ['デモンスミス', 'でもんすみす'], ['天威', 'てんい'],
+  ['電脳堺', 'でんのうかい'], ['天盃龍', 'てんぱいりゅう'], ['鉄獣戦線', 'とらいぶりげーど', 'てつじゅうせんせん'], ['ドライトロン', 'どらいとろん'],
+  ['ドラゴンテイル', 'どらごんている'], ['ドラゴンリンク', 'どらごんりんく'], ['ドラゴンメイド', 'どらごんめいど'],
   ['ヌメロン', 'ぬめろん'],
-  ['パンク', 'ぱんく'], ['彼岸', 'ひがん'], ['ビーステッド', 'びーすてっど'], ['HERO', 'ひーろー'], ['ピュアリィ', 'ぴゅありぃ'],
-  ['氷水', 'ひょうすい'], ['VS', 'ぶいえす', 'ゔぁんきっしゅそうる'], ['ふわん', 'ふわん'], ['ブラマジ', 'ぶらまじ'], ['プランキッズ', 'ぷらんきっず'],
+  ['P.U.N.K.', 'ぱんく'], ['彼岸', 'ひがん'], ['ビーステッド', 'びーすてっど'], ['HERO', 'ひーろー'], ['ピュアリィ', 'ぴゅありぃ'],
+  ['氷水', 'ひょうすい'], ['VS', 'ぶいえす', 'ゔぁんきっしゅそうる'], ['ふわんだりぃず', 'ふわんだりぃず'], ['ブラック・マジシャン', 'ぶらっくまじしゃん'], ['プランキッズ', 'ぷらんきっず'],
   ['青眼', 'ぶるーあいず'], ['ホルス', 'ほるす'],
   ['マシンナーズ', 'ましんなーず'], ['魔術師', 'まじゅつし'], ['魔弾', 'まだん'], ['マドルチェ', 'まどるちぇ'], ['マナドゥム', 'まなどぅむ'],
   ['M∀LICE', 'まりす'], ['未界域', 'みかいいき'], ['御巫', 'みかんこ'], ['巳剣', 'みつるぎ'], ['メタビート', 'めたびーと'], ['メメント', 'めめんと'],
   ['ヤミー', 'やみー'], ['ユベル', 'ゆべる'], ['妖仙獣', 'ようせんじゅう'],
-  ['ライゼオル', 'らいぜおる'], ['烙印', 'らくいん'], ['ラビュ', 'らびゅ'], ['リジェネシス', 'りじぇねしす'], ['六花', 'りっか'],
-  ['神碑', 'るーん', 'しんぴ'], ['霊使い', 'れいつかい'], ['R-ACE', 'れすきゅーえーす', 'あーるえーす'], ['列車', 'れっしゃ'], ['レッドアイズ', 'れっどあいず'],
+  ['ライゼオル', 'らいぜおる'], ['烙印', 'らくいん'], ['ラビュリンス', 'らびゅりんす'], ['リジェネシス', 'りじぇねしす'], ['六花', 'りっか'],
+  ['神碑', 'るーん', 'しんぴ'], ['霊使い', 'れいつかい'], ['R-ACE', 'れすきゅーえーす', 'あーるえーす'], ['列車', 'れっしゃ'], ['真紅眼', 'れっどあいず'],
   ['その他', '~そのた'], ['不明', '~ふめい'],
 ];
+// 以前の版で使っていた略称 → 正式名。保存済みの記録・登録・設定は、読み込むたびにこの表で正式名へ直す
+const RENAMES = {
+  'スネアイ': 'スネークアイ', 'ティアラ': 'ティアラメンツ', 'クシャ': 'クシャトリラ', 'ラビュ': 'ラビュリンス',
+  'ふわん': 'ふわんだりぃず', '鉄獣': '鉄獣戦線', '幻影': '幻影騎士団', 'オルフェ': 'オルフェゴール',
+  'サンドラ': 'サンダー・ドラゴン', 'サラマン': '転生炎獣', 'イグニスター': '@イグニスター', 'コードトーカー': 'コード・トーカー',
+  '海皇': '海皇水精鱗', 'ドラメ': 'ドラゴンメイド', 'パンク': 'P.U.N.K.', 'ブラマジ': 'ブラック・マジシャン',
+  'レッドアイズ': '真紅眼', 'サイバー': 'サイバー・ドラゴン',
+};
 // 対戦記録も登録もまだ少ないときに、入力画面の空き枠を埋める定番デッキ
-const INITIAL_OPP = ['スネアイ', '炎王', '天盃龍', 'ユベル', 'ティアラ', 'クシャ', 'ピュアリィ', 'ラビュ', '神碑', '烙印', '粛声',
+const INITIAL_OPP = ['スネークアイ', '炎王', '天盃龍', 'ユベル', 'ティアラメンツ', 'クシャトリラ', 'ピュアリィ', 'ラビュリンス', '神碑', '烙印', '粛声',
   'センチュリオン', 'R-ACE', 'ホルス', '白き森', 'アザミナ', 'デモンスミス', '原石', 'メメント', 'ライゼオル', 'M∀LICE', '青眼',
   'ジェムナイト', '千年', 'ドラゴンテイル', 'ヤミー', 'K9', '巳剣', 'アルトメギア', 'リジェネシス', 'VS', '御巫', 'マナドゥム',
   'スプライト', 'ビーステッド'];
@@ -1314,6 +1325,12 @@ $('#importFile').addEventListener('change', async (e) => {
   const total = d.seasons.reduce((n, s) => n + s.matches.length, 0);
   if (!confirm(`現在の記録をすべて置き換えて、${d.seasons.length} シーズン・${total} 戦分を読み込みますか?`)) return;
   state = normalize(d);
+  // 読み込んだ記録に出てくるデッキは、選び直さなくて済むよう登録しておく
+  for (const s of state.seasons) for (const m of s.matches) {
+    if (m.opp && !state.oppDecks.includes(m.opp)) state.oppDecks.push(m.opp);
+    if (m.my && !state.myDecks.includes(m.my)) state.myDecks.push(m.my);
+  }
+  state.hidden = state.hidden.filter((n) => !state.oppDecks.includes(n) && !state.myDecks.includes(n));
   adoptCustom();
   save(); resetForm(); render(); renderMenu();
 });
