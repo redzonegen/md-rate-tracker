@@ -173,7 +173,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .jump button { flex: 1; min-width: 0; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 14px; }
 #pickBody .rowHead, #deckBody .rowHead { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--text); scroll-margin-top: 120px; }
 #deckBody .rowHead { scroll-margin-top: 58px; }
-.addRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 8px; }
+.addRow { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto; gap: 8px; margin-bottom: 8px; }
 .chip {
   flex: none; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel);
   white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis;
@@ -374,6 +374,7 @@ function normalize(d) {
   d.myDecks = Array.isArray(d.myDecks) ? d.myDecks.map(String) : [];
   d.oppDecks = Array.isArray(d.oppDecks) ? d.oppDecks.map(String) : [];
   d.lastMy = typeof d.lastMy === 'string' ? d.lastMy : '';
+  d.yomi = d.yomi && typeof d.yomi === 'object' && !Array.isArray(d.yomi) ? d.yomi : {};
   if (!d.seasons.some((s) => s.id === d.seasonId)) d.seasonId = d.seasons[d.seasons.length - 1].id;
   // 手で編集したJSONも読めるよう、文字列の数値・真偽値は変換し、重複したidは振り直す
   const num = (v) => (v === null || v === '' || typeof v === 'boolean' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -406,7 +407,7 @@ function load() {
   // 読めなかったデータは、起動時の保存で上書きされる前に別キーへ退避する
   if (raw) try { localStorage.setItem(`${KEY}-broken-${Date.now()}`, raw); } catch (e) { /* 退避できなくても起動は続ける */ }
   const s = newSeason(defaultSeasonName());
-  return { v: 1, seasonId: s.id, seasons: [s], myDecks: [], oppDecks: [], lastMy: '' };
+  return { v: 1, seasonId: s.id, seasons: [s], myDecks: [], oppDecks: [], lastMy: '', yomi: {} };
 }
 function save() {
   try {
@@ -417,7 +418,7 @@ function save() {
   }
 }
 
-const VERSION = 'v12 (2026-12-19)';
+const VERSION = 'v13 (2026-12-19)';
 // レートをまだ一度も入力していない間に使う、1戦あたりの概算の変動幅
 const DEFAULT_STEP = 1000;
 
@@ -456,8 +457,12 @@ const INITIAL_OPP = ['スネアイ', '炎王', '天盃龍', 'ユベル', 'ティ
 const YOMI = new Map(PRESET_DECKS);
 const KANA_ROWS = [['あ', 'あいうえおぁぃぅぇぉゔ'], ['か', 'かきくけこがぎぐげご'], ['さ', 'さしすせそざじずぜぞ'], ['た', 'たちつてとだぢづでどっ'],
   ['な', 'なにぬねの'], ['は', 'はひふへほばびぶべぼぱぴぷぺぽ'], ['ま', 'まみむめも'], ['や', 'やゆよゃゅょ'], ['ら', 'らりるれろ'], ['わ', 'わをん']];
-// 利用者が足したデッキは読みが分からないので、カタカナをひらがなに直した名前そのもので並べる(漢字始まりは「他」)
-const yomiOf = (name) => YOMI.get(name) || name.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const toHira = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+// 利用者が足したデッキは、入力された「よみ」があればそれで並べる。無ければカタカナをひらがなに直した
+// 名前そのもので並べる(漢字始まりは読みが分からないので「他」に入る)
+const yomiOf = (name) => YOMI.get(name) || state.yomi[name] || toHira(name);
+const setYomi = (name, raw) => { const y = toHira(raw.trim()); if (y && !YOMI.has(name)) state.yomi[name] = y; };
+const yomiInput = () => h('input', { type: 'text', maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'よみ(任意)', 'aria-label': 'よみがな(任意)' });
 const rowOf = (name) => (KANA_ROWS.find(([, chars]) => chars.includes(yomiOf(name)[0])) || ['他'])[0];
 // 一覧のデッキと利用者が足したデッキを合わせ、50音の行ごとにまとめる
 function deckRows(extra) {
@@ -983,7 +988,8 @@ function renderDecks() {
   };
   const cell = (n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(list.includes(n)), onclick: () => toggle(n) }, n);
   const kindBtn = (k, label) => h('button', { type: 'button', 'aria-pressed': String(kind === k), onclick: () => { deckKind = k; renderDecks(); } }, label);
-  const input = h('input', { type: 'text', maxlength: 200, autocomplete: 'off', enterkeyhint: 'done', placeholder: '一覧にないデッキ名', 'aria-label': '一覧にないデッキ名' });
+  const input = h('input', { type: 'text', maxlength: 200, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'デッキ名', 'aria-label': '一覧にないデッキ名' });
+  const yomi = yomiInput();
   const [jump, rows] = deckIndex(list, cell, 'deck-');
   fill('#deckBody',
     h('div', { class: 'seg' }, h('div', { class: 'opts' }, kindBtn('opp', '相手のデッキ'), kindBtn('my', '自分のデッキ'))),
@@ -995,11 +1001,14 @@ function renderDecks() {
       const names = input.value.split(/[、,，\n]/).map((s) => s.trim().slice(0, 30)).filter(Boolean);
       if (!names.length) return;
       for (const name of names) if (!list.includes(name)) list.push(name);
+      // よみは1個だけ足すときに使う(登録済みの名前をもう一度足すと、よみだけ付け直せる)
+      if (names.length === 1) setYomi(names[0], yomi.value);
       if (kind === 'my' && !form.my && !editingId) form.my = names[0];
       // 追加分は並びの末尾に足すだけにして、入力画面のボタンの位置は動かさない
       if (kind === 'opp' && oppOrder) for (const name of names) if (!oppOrder.includes(name)) oppOrder.push(name);
       save(); renderEntry(); renderDecks();
-    } }, input, h('button', { class: 'btn primary' }, '追加')),
+    } }, input, yomi, h('button', { class: 'btn primary' }, '追加')),
+    h('p', {}, '漢字のデッキ名は、よみを入れると50音順の位置に並びます(空欄なら「他」に入ります)。'),
     h('div', { class: 'btnRow' },
       list.length ? h('button', { type: 'button', class: 'btn danger', onclick: () => {
         if (!confirm(`登録済みの ${list.length} 個をすべて外しますか?(過去の対戦記録は変わりません)`)) return;
@@ -1032,7 +1041,8 @@ function openPicker(kind) {
     renderEntry();
   };
   const cell = (n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(form[kind] === n), onclick: () => choose(n) }, n);
-  const input = h('input', { type: 'text', maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: '一覧にないデッキ名', 'aria-label': '一覧にないデッキ名' });
+  const input = h('input', { type: 'text', maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'デッキ名', 'aria-label': '一覧にないデッキ名' });
+  const yomi = yomiInput();
   const [jump, rows] = deckIndex(list, cell, 'pick-');
   // 文字入力欄は末尾に置く(先頭にあると、開いた瞬間にキーボードが出て一覧が隠れる)
   fill('#pickBody',
@@ -1048,8 +1058,10 @@ function openPicker(kind) {
     h('form', { class: 'addRow', onsubmit: (e) => {
       e.preventDefault();
       const name = input.value.trim();
-      if (name) choose(name);
-    } }, input, h('button', { class: 'btn primary' }, '追加して選ぶ')),
+      if (!name) return;
+      setYomi(name, yomi.value);
+      choose(name);
+    } }, input, yomi, h('button', { class: 'btn primary' }, '追加')),
     h('div', { class: 'btnRow' }, h('button', { type: 'button', class: 'btn', onclick: () => choose('') }, '選択なしにする')),
   );
   dlg.showModal();
