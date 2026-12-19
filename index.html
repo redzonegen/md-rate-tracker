@@ -162,9 +162,17 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 /* デッキのボタンは3列の同じ幅に揃え、位置で覚えられるようにする */
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .grid3 .chip { width: 100%; max-width: none; padding: 0 4px; font-size: 13px; border-radius: 10px; }
-.pickHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.pickHead { display: flex; align-items: center; justify-content: space-between; }
 .pickHead h2 { margin: 0; }
-#pickBody .grid3 { margin-bottom: 10px; }
+#pickBody .grid3, #deckBody .grid3 { margin-bottom: 10px; }
+#deckBody .seg { margin-bottom: 8px; }
+/* 50音の行へ飛ぶバー。スクロールしても上端に残す */
+.stickyTop { position: sticky; top: -16px; z-index: 1; margin: -16px 0 8px; padding-top: 16px; background: var(--panel); }
+.jump { display: flex; gap: 3px; padding: 6px 0; }
+#deckBody > .jump { position: sticky; top: 0; z-index: 1; background: var(--bg); }
+.jump button { flex: 1; min-width: 0; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 14px; }
+#pickBody .rowHead, #deckBody .rowHead { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--text); scroll-margin-top: 120px; }
+#deckBody .rowHead { scroll-margin-top: 58px; }
 .addRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 8px; }
 .chip {
   flex: none; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel);
@@ -407,29 +415,69 @@ function save() {
   }
 }
 
-// よくあるデッキタイプの一覧。「デッキ登録」タブでタップして登録・解除できる。
-// 名前の追加・削除・並べ替えはこの配列を書き換えるだけでよい(先頭のグループは初回に相手リストへ登録される)
+const VERSION = 'v10 (2026-12-19)';
+
+// よくあるデッキタイプの一覧([表示名, 読み])。読みは50音順の並べ替えと行見出しに使う。
+// デッキの追加・削除はこの配列を書き換えるだけでよい(読みが「~」で始まるものは末尾の「他」に入る)
 const PRESET_DECKS = [
-  ['近年の環境デッキ', ['スネアイ', '炎王', '天盃龍', 'ユベル', 'ティアラ', 'クシャ', 'ピュアリィ', 'ラビュ', '神碑', '烙印', '粛声',
-    'センチュリオン', 'R-ACE', 'ホルス', '白き森', 'アザミナ', 'デモンスミス', '原石', 'メメント', 'ライゼオル', 'M∀LICE', '青眼',
-    'ジェムナイト', '千年', 'ドラゴンテイル', 'ヤミー', 'K9', '巳剣', 'アルトメギア', 'リジェネシス', 'VS', '御巫', 'マナドゥム',
-    'スプライト', 'ビーステッド']],
-  ['定番・中堅', ['斬機', 'エルドリッチ', 'ふわん', '相剣', '天威', '鉄獣', '電脳堺', 'ドライトロン', '十二獣', '幻影', 'オルフェ',
-    'サンドラ', '閃刀姫', 'サラマン', 'イグニスター', 'コードトーカー', 'エクソシスター', 'マシンナーズ', '蟲惑魔', '六花', '氷水',
-    '海皇', 'アダマシア', '恐竜', 'インフェルノイド', 'シャドール', '召喚獣', 'セフィラ', '魔術師', '未界域', 'ドラゴンリンク',
-    'ドラメ', 'プランキッズ', 'パンク', 'LL', '不知火', 'アンデット', 'マドルチェ', '代行天使', '魔弾', '列車', '銀河', 'オノマト',
-    '彼岸', '妖仙獣', 'ヌメロン']],
-  ['ファンデッキ・古参テーマ', ['HERO', 'ブラマジ', 'レッドアイズ', 'サイバー', 'エクゾディア', '霊使い', '壊獣']],
-  ['分類用', ['メタビート', 'その他', '不明']],
+  ['アザミナ', 'あざみな'], ['アダマシア', 'あだましあ'], ['アルトメギア', 'あるとめぎあ'], ['アンデット', 'あんでっと'],
+  ['イグニスター', 'いぐにすたー'], ['インフェルノイド', 'いんふぇるのいど'], ['エクソシスター', 'えくそしすたー'],
+  ['エクゾディア', 'えくぞでぃあ'], ['LL', 'えるえる'], ['エルドリッチ', 'えるどりっち'], ['炎王', 'えんおう'],
+  ['オノマト', 'おのまと'], ['オルフェ', 'おるふぇ'],
+  ['海皇', 'かいおう'], ['壊獣', 'かいじゅう'], ['恐竜', 'きょうりゅう'], ['銀河', 'ぎんが'], ['クシャ', 'くしゃ'],
+  ['K9', 'けーないん'], ['原石', 'げんせき'], ['幻影', 'げんえい'], ['コードトーカー', 'こーどとーかー'], ['蟲惑魔', 'こわくま'],
+  ['サイバー', 'さいばー'], ['サラマン', 'さらまん'], ['斬機', 'ざんき'], ['サンドラ', 'さんどら'], ['ジェムナイト', 'じぇむないと'],
+  ['シャドール', 'しゃどーる'], ['十二獣', 'じゅうにしし'], ['粛声', 'しゅくせい'], ['召喚獣', 'しょうかんじゅう'],
+  ['不知火', 'しらぬい'], ['白き森', 'しろきもり'], ['スネアイ', 'すねあい'], ['スプライト', 'すぷらいと'],
+  ['セフィラ', 'せふぃら'], ['センチュリオン', 'せんちゅりおん'], ['閃刀姫', 'せんとうき'], ['千年', 'せんねん'], ['相剣', 'そうけん'],
+  ['代行天使', 'だいこうてんし'], ['ティアラ', 'てぃあら'], ['デモンスミス', 'でもんすみす'], ['天威', 'てんい'],
+  ['電脳堺', 'でんのうかい'], ['天盃龍', 'てんぱいりゅう'], ['鉄獣', 'とらいぶりげーど'], ['ドライトロン', 'どらいとろん'],
+  ['ドラゴンテイル', 'どらごんている'], ['ドラゴンリンク', 'どらごんりんく'], ['ドラメ', 'どらめ'],
+  ['ヌメロン', 'ぬめろん'],
+  ['パンク', 'ぱんく'], ['彼岸', 'ひがん'], ['ビーステッド', 'びーすてっど'], ['HERO', 'ひーろー'], ['ピュアリィ', 'ぴゅありぃ'],
+  ['氷水', 'ひょうすい'], ['VS', 'ぶいえす'], ['ふわん', 'ふわん'], ['ブラマジ', 'ぶらまじ'], ['プランキッズ', 'ぷらんきっず'],
+  ['青眼', 'ぶるーあいず'], ['ホルス', 'ほるす'],
+  ['マシンナーズ', 'ましんなーず'], ['魔術師', 'まじゅつし'], ['魔弾', 'まだん'], ['マドルチェ', 'まどるちぇ'], ['マナドゥム', 'まなどぅむ'],
+  ['M∀LICE', 'まりす'], ['未界域', 'みかいいき'], ['御巫', 'みかんこ'], ['巳剣', 'みつるぎ'], ['メタビート', 'めたびーと'], ['メメント', 'めめんと'],
+  ['ヤミー', 'やみー'], ['ユベル', 'ゆべる'], ['妖仙獣', 'ようせんじゅう'],
+  ['ライゼオル', 'らいぜおる'], ['烙印', 'らくいん'], ['ラビュ', 'らびゅ'], ['リジェネシス', 'りじぇねしす'], ['六花', 'りっか'],
+  ['神碑', 'るーん'], ['霊使い', 'れいつかい'], ['R-ACE', 'れすきゅーえーす'], ['列車', 'れっしゃ'], ['レッドアイズ', 'れっどあいず'],
+  ['その他', '~そのた'], ['不明', '~ふめい'],
 ];
+// 初回に相手リストへ登録しておくデッキ
+const INITIAL_OPP = ['スネアイ', '炎王', '天盃龍', 'ユベル', 'ティアラ', 'クシャ', 'ピュアリィ', 'ラビュ', '神碑', '烙印', '粛声',
+  'センチュリオン', 'R-ACE', 'ホルス', '白き森', 'アザミナ', 'デモンスミス', '原石', 'メメント', 'ライゼオル', 'M∀LICE', '青眼',
+  'ジェムナイト', '千年', 'ドラゴンテイル', 'ヤミー', 'K9', '巳剣', 'アルトメギア', 'リジェネシス', 'VS', '御巫', 'マナドゥム',
+  'スプライト', 'ビーステッド'];
+const YOMI = new Map(PRESET_DECKS);
+const KANA_ROWS = [['あ', 'あいうえおぁぃぅぇぉゔ'], ['か', 'かきくけこがぎぐげご'], ['さ', 'さしすせそざじずぜぞ'], ['た', 'たちつてとだぢづでどっ'],
+  ['な', 'なにぬねの'], ['は', 'はひふへほばびぶべぼぱぴぷぺぽ'], ['ま', 'まみむめも'], ['や', 'やゆよゃゅょ'], ['ら', 'らりるれろ'], ['わ', 'わをん']];
+// 利用者が足したデッキは読みが分からないので、カタカナをひらがなに直した名前そのもので並べる(漢字始まりは「他」)
+const yomiOf = (name) => YOMI.get(name) || name.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const rowOf = (name) => (KANA_ROWS.find(([, chars]) => chars.includes(yomiOf(name)[0])) || ['他'])[0];
+// 一覧のデッキと利用者が足したデッキを合わせ、50音の行ごとにまとめる
+function deckRows(extra) {
+  const names = [...new Set([...PRESET_DECKS.map(([n]) => n), ...extra])].sort((a, b) => yomiOf(a).localeCompare(yomiOf(b), 'ja'));
+  return [...KANA_ROWS.map(([r]) => r), '他'].map((r) => [r, names.filter((n) => rowOf(n) === r)]).filter(([, ns]) => ns.length);
+}
+// 行へ飛ぶバーと、行見出しつきのボタン一覧を作る
+function deckIndex(extra, cell, prefix) {
+  const rows = deckRows(extra);
+  return [
+    h('div', { class: 'jump' }, rows.map(([r]) => h('button', {
+      type: 'button', 'aria-label': r + 'の行へ移動', onclick: () => document.getElementById(prefix + r).scrollIntoView({ block: 'start' }),
+    }, r))),
+    rows.map(([r, names]) => [h('p', { id: prefix + r, class: 'rowHead' }, r), h('div', { class: 'grid3' }, names.map(cell))]),
+  ];
+}
 
 let state = load();
 // 初回だけ、先頭グループを相手リストに入れておく(以後は利用者の編集を優先し、再追加しない)
 if (!state.presetDone) {
-  for (const n of PRESET_DECKS[0][1]) if (!state.oppDecks.includes(n)) state.oppDecks.push(n);
+  for (const n of INITIAL_OPP) if (!state.oppDecks.includes(n)) state.oppDecks.push(n);
   state.presetDone = true;
 }
-const catalogOpen = { opp: true, my: false };
+let deckKind = 'opp';
 let form = { my: state.lastMy, opp: '', coin: null, first: null };
 let turnTouched = false;
 let editingId = null;
@@ -908,73 +956,54 @@ function askName(title) {
   });
 }
 
-// ---------- デッキリスト登録シート ----------
-function renderDecks(focusKind) {
-  const inputs = {};
-  const block = (kind, title) => {
-    const list = kind === 'my' ? state.myDecks : state.oppDecks;
-    const input = inputs[kind] = h('input', { type: 'text', maxlength: 200, autocomplete: 'off', enterkeyhint: 'done', placeholder: 'デッキ名(「、」で区切るとまとめて追加)', 'aria-label': title + 'の名前' });
-    return [
-      h('h2', {}, title),
-      h('form', { class: 'addRow', onsubmit: (e) => {
-        e.preventDefault();
-        const names = input.value.split(/[、,，\n]/).map((s) => s.trim().slice(0, 30)).filter(Boolean);
-        if (!names.length) return;
-        for (const name of names) if (!list.includes(name)) list.push(name);
-        if (kind === 'my' && !form.my && !editingId) form.my = names[0];
-        // 追加分は並びの末尾に足すだけにして、既存チップの位置は動かさない
-        if (kind === 'opp' && oppOrder) for (const name of names) if (!oppOrder.includes(name)) oppOrder.push(name);
-        save(); renderEntry(); renderDecks(kind);
-      } }, input, h('button', { class: 'btn primary' }, '追加')),
-      h('div', { class: 'wrapChips' },
-        list.length ? list.map((n) => h('button', {
-          type: 'button', class: 'chip', 'aria-label': n + ' をリストから外す',
-          onclick: () => {
-            if (!confirm(`「${n}」をリストから外しますか?`)) return;
-            list.splice(list.indexOf(n), 1);
-            if (form[kind] === n && !editingId) form[kind] = '';
-            if (kind === 'my' && state.lastMy === n) state.lastMy = '';
-            save(); oppOrder = null; renderEntry(); renderDecks();
-          },
-        }, n + ' ×')) : h('p', {}, '(未登録)')),
-      list.length > 1 ? h('div', { class: 'btnRow' }, h('button', { type: 'button', class: 'btn danger', onclick: () => {
-        if (!confirm(`${title}のリスト ${list.length} 件をすべて外しますか?(過去の対戦記録は変わりません)`)) return;
+// ---------- デッキ登録タブ(50音順の一覧をタップして登録・解除する) ----------
+function renderDecks() {
+  const kind = deckKind;
+  const list = kind === 'my' ? state.myDecks : state.oppDecks;
+  const toggle = (n) => {
+    const i = list.indexOf(n);
+    if (i >= 0) {
+      if (!YOMI.has(n) && !confirm(`「${n}」は自分で足したデッキです。外すとこの一覧からも消えます。外しますか?`)) return;
+      list.splice(i, 1);
+      if (form[kind] === n && !editingId) form[kind] = '';
+      if (kind === 'my' && state.lastMy === n) state.lastMy = '';
+      oppOrder = null;
+    } else {
+      list.push(n);
+      if (kind === 'opp' && oppOrder) oppOrder.push(n);
+      if (kind === 'my' && !form.my && !editingId) form.my = n;
+    }
+    save(); renderEntry(); renderDecks();
+  };
+  const cell = (n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(list.includes(n)), onclick: () => toggle(n) }, n);
+  const kindBtn = (k, label) => h('button', { type: 'button', 'aria-pressed': String(kind === k), onclick: () => { deckKind = k; renderDecks(); } }, label);
+  const input = h('input', { type: 'text', maxlength: 200, autocomplete: 'off', enterkeyhint: 'done', placeholder: '一覧にないデッキ名', 'aria-label': '一覧にないデッキ名' });
+  const [jump, rows] = deckIndex(list, cell, 'deck-');
+  fill('#deckBody',
+    h('div', { class: 'seg' }, h('div', { class: 'opts' }, kindBtn('opp', '相手のデッキ'), kindBtn('my', '自分のデッキ'))),
+    h('p', {}, `色付きが登録済み(${list.length}個)。タップで登録・解除できます。`),
+    jump, rows,
+    h('p', { class: 'rowHead' }, '一覧にないデッキを足す'),
+    h('form', { class: 'addRow', onsubmit: (e) => {
+      e.preventDefault();
+      const names = input.value.split(/[、,，\n]/).map((s) => s.trim().slice(0, 30)).filter(Boolean);
+      if (!names.length) return;
+      for (const name of names) if (!list.includes(name)) list.push(name);
+      if (kind === 'my' && !form.my && !editingId) form.my = names[0];
+      // 追加分は並びの末尾に足すだけにして、入力画面のボタンの位置は動かさない
+      if (kind === 'opp' && oppOrder) for (const name of names) if (!oppOrder.includes(name)) oppOrder.push(name);
+      save(); renderEntry(); renderDecks();
+    } }, input, h('button', { class: 'btn primary' }, '追加')),
+    h('div', { class: 'btnRow' },
+      list.length ? h('button', { type: 'button', class: 'btn danger', onclick: () => {
+        if (!confirm(`登録済みの ${list.length} 個をすべて外しますか?(過去の対戦記録は変わりません)`)) return;
         list.length = 0;
         if (!editingId) form[kind] = '';
         if (kind === 'my') state.lastMy = '';
         save(); oppOrder = null; renderEntry(); renderDecks();
-      } }, 'すべて外す')) : null,
-      h('details', { open: catalogOpen[kind], ontoggle: (e) => { catalogOpen[kind] = e.target.open; } },
-        h('summary', {}, 'よくあるデッキから選ぶ(タップで登録・解除)'),
-        PRESET_DECKS.map(([group, names]) => [
-          h('p', {}, group),
-          h('div', { class: 'wrapChips' }, names.map((n) => h('button', {
-            type: 'button', class: 'chip', 'aria-pressed': String(list.includes(n)),
-            onclick: () => {
-              const i = list.indexOf(n);
-              if (i >= 0) {
-                list.splice(i, 1);
-                if (form[kind] === n && !editingId) form[kind] = '';
-                if (kind === 'my' && state.lastMy === n) state.lastMy = '';
-                oppOrder = null;
-              } else {
-                list.push(n);
-                if (kind === 'opp' && oppOrder) oppOrder.push(n);
-                if (kind === 'my' && !form.my && !editingId) form.my = n;
-              }
-              save(); renderEntry(); renderDecks();
-            },
-          }, n))),
-        ])),
-    ];
-  };
-  fill('#deckBody',
-    ...block('opp', '対戦相手のデッキ'),
-    ...block('my', '自分のデッキ'),
-    h('p', {}, '登録したデッキが入力画面の選択肢になります。名前をタップするとリストから外れます(過去の対戦記録は変わりません)。'),
-    h('div', { class: 'btnRow' }, h('button', { type: 'button', class: 'btn', onclick: () => showTab('input') }, '入力に戻る')),
+      } }, 'すべて外す') : null,
+      h('button', { type: 'button', class: 'btn', onclick: () => showTab('input') }, '入力に戻る')),
   );
-  if (focusKind) inputs[focusKind].focus();
 }
 function openDecks() {
   if ($('#menuDlg').open) $('#menuDlg').close();
@@ -997,16 +1026,19 @@ function openPicker(kind) {
     renderEntry();
   };
   const cell = (n) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(form[kind] === n), onclick: () => choose(n) }, n);
-  const section = (title, names) => (names.length ? [h('p', {}, title), h('div', { class: 'grid3' }, names.map(cell))] : []);
   const input = h('input', { type: 'text', maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: '一覧にないデッキ名', 'aria-label': '一覧にないデッキ名' });
+  const [jump, rows] = deckIndex(list, cell, 'pick-');
   // 文字入力欄は末尾に置く(先頭にあると、開いた瞬間にキーボードが出て一覧が隠れる)
   fill('#pickBody',
-    h('div', { class: 'pickHead' },
-      h('h2', {}, kind === 'my' ? '自分のデッキを選ぶ' : '相手のデッキを選ぶ'),
-      h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, '閉じる')),
-    section('登録済み', kind === 'opp' && oppOrder ? oppOrder : list),
-    PRESET_DECKS.map(([group, names]) => section(group, names.filter((n) => !list.includes(n)))),
-    h('p', {}, '一覧にないデッキ'),
+    h('div', { class: 'stickyTop' },
+      h('div', { class: 'pickHead' },
+        h('h2', {}, kind === 'my' ? '自分のデッキを選ぶ' : '相手のデッキを選ぶ'),
+        h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, '閉じる')),
+      jump),
+    // 自分のデッキは数個しか使わないので、登録済みのものを先頭にも出す
+    kind === 'my' && list.length ? [h('p', { class: 'rowHead' }, '使っているデッキ'), h('div', { class: 'grid3' }, list.map(cell))] : [],
+    rows,
+    h('p', { class: 'rowHead' }, '一覧にないデッキ'),
     h('form', { class: 'addRow', onsubmit: (e) => {
       e.preventDefault();
       const name = input.value.trim();
@@ -1104,6 +1136,7 @@ function renderMenu() {
       h('button', { type: 'button', class: 'btn', onclick: exportData }, '書き出し'),
       h('button', { type: 'button', class: 'btn', onclick: () => $('#importFile').click() }, '読み込み'),
       h('button', { type: 'button', class: 'btn', onclick: () => $('#menuDlg').close() }, '閉じる')),
+    h('p', { style: 'margin-top:14px' }, 'バージョン ' + VERSION),
   );
 }
 $('#seasonBtn').addEventListener('click', () => { renderMenu(); $('#menuDlg').showModal(); $('#menuDlg').scrollTop = 0; });
